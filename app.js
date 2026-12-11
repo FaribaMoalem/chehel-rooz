@@ -1,9 +1,10 @@
 (function () {
-  var KEY = "chehel-rooz-v1";
-  var TOTAL = 40;
+  var KEY = "chehel-rooz-v2";
   var MONTHS = ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"];
+  var HIJRI_MONTHS = ["محرم", "صفر", "ربیع‌الاول", "ربیع‌الثانی", "جمادی‌الاول", "جمادی‌الثانی", "رجب", "شعبان", "رمضان", "شوال", "ذی‌القعده", "ذی‌الحجه"];
   var WEEKDAYS = ["یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"];
-  var SUGGESTIONS = ["سوره واقعه", "سوره الرحمن", "دعای توسل", "دعای فرج", "نماز شب", "صلوات"];
+  var WEEKDAY_SHORT = ["ی", "د", "س", "چ", "پ", "ج", "ش"];
+  var SUGGESTIONS = ["دعای توسل", "دعای فرج", "نماز شب", "صلوات"];
   var WEEKDAY_SURAHS = {
     6: { surah: 48, name: "سوره فتح" },
     0: { surah: 36, name: "سوره یس" },
@@ -14,9 +15,7 @@
     5: { surah: 32, name: "سوره سجده" }
   };
   var BUILTINS = [
-    { id: "mulk", title: "سوره ملک", kind: "quran", surah: 67 },
     { id: "ashura", title: "زیارت عاشورا", kind: "ashura" },
-    { id: "yasin", title: "سوره یس", kind: "quran", surah: 36 },
     { id: "shastqaf", title: "دعای شصت قاف", kind: "shastqaf" },
     { id: "weekday", title: "سورهٔ روز هفته", kind: "weekday" }
   ];
@@ -28,14 +27,7 @@
   var focusId = null;
   var trToken = 0;
   var toastTimer = 0;
-  var player = {
-    audio: new Audio(),
-    token: 0,
-    itemId: null,
-    index: -1,
-    playing: false,
-    cancel: null
-  };
+  var player = { audio: new Audio(), token: 0, itemId: null, index: -1, playing: false, cancel: null };
 
   function faNum(n) {
     return String(n).replace(/\d/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹"[d]; });
@@ -71,14 +63,26 @@
     return new Date(p[0], p[1] - 1, p[2], 12, 0, 0, 0);
   }
 
-  function dayDiff(from, to) {
-    return Math.round((parseISO(to) - parseISO(from)) / 86400000);
-  }
-
   function addDays(iso, n) {
     var date = parseISO(iso);
     date.setDate(date.getDate() + n);
     return isoLocal(date);
+  }
+
+  function toHijriParts(date) {
+    var shifted = new Date(date.getTime());
+    shifted.setDate(shifted.getDate() + (state.hijriOffset || 0));
+    var map = {};
+    new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", {
+      day: "numeric", month: "numeric", year: "numeric"
+    }).formatToParts(shifted).forEach(function (part) {
+      if (part.type !== "literal" && part.type !== "era") map[part.type] = Number(part.value);
+    });
+    return { hy: map.year, hm: map.month, hd: map.day };
+  }
+
+  function hijriOf(iso) {
+    return toHijriParts(parseISO(iso || isoLocal()));
   }
 
   function formatJalali(iso, withWeekday) {
@@ -88,15 +92,55 @@
     return withWeekday ? WEEKDAYS[date.getDay()] + " " + core : core;
   }
 
+  function formatHijri(iso, withWeekday) {
+    var date = parseISO(iso);
+    var h = hijriOf(iso);
+    var core = faNum(h.hd) + " " + HIJRI_MONTHS[h.hm - 1] + " " + faNum(h.hy);
+    return withWeekday ? WEEKDAYS[date.getDay()] + " " + core : core;
+  }
+
+  function monthKey(iso) {
+    var h = hijriOf(iso);
+    return h.hy + "-" + String(h.hm).padStart(2, "0");
+  }
+
+  function daysInHijriMonth(hy, hm) {
+    var today = new Date();
+    var probe = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12);
+    for (var i = 0; i < 800; i++) {
+      var h = toHijriParts(probe);
+      if (h.hy === hy && h.hm === hm && h.hd === 1) break;
+      probe.setDate(probe.getDate() - 1);
+      if (i === 799) {
+        probe = new Date();
+        for (var j = 0; j < 800; j++) {
+          h = toHijriParts(probe);
+          if (h.hy === hy && h.hm === hm && h.hd === 1) break;
+          probe.setDate(probe.getDate() + 1);
+        }
+        break;
+      }
+    }
+    var startIso = isoLocal(probe);
+    var dates = [];
+    for (var k = 0; k < 40; k++) {
+      var iso = addDays(startIso, k);
+      var cur = hijriOf(iso);
+      if (cur.hy !== hy || cur.hm !== hm) break;
+      dates.push(iso);
+    }
+    return dates;
+  }
+
+  function currentMonthDates() {
+    var h = hijriOf(isoLocal());
+    return daysInHijriMonth(h.hy, h.hm);
+  }
+
   function weekdayInfo(iso) {
     var day = parseISO(iso || isoLocal()).getDay();
     var info = WEEKDAY_SURAHS[day];
-    return {
-      day: day,
-      dayName: WEEKDAYS[day],
-      surah: info.surah,
-      name: info.name
-    };
+    return { day: day, dayName: WEEKDAYS[day], surah: info.surah, name: info.name };
   }
 
   function itemTitle(item, iso) {
@@ -130,9 +174,14 @@
     return built.concat(custom);
   }
 
+  function monthAdhkar(iso) {
+    var h = hijriOf(iso || isoLocal());
+    var pack = window.ADHKAR && window.ADHKAR.months && window.ADHKAR.months[h.hm];
+    return pack || null;
+  }
+
   function fresh() {
     return {
-      startDate: isoLocal(),
       name: "",
       reminderTime: "08:00",
       remindersOn: false,
@@ -142,6 +191,7 @@
       dark: false,
       ashuraShort: false,
       welcomed: false,
+      hijriOffset: -1,
       counts: {},
       bookmark: {},
       items: BUILTINS.map(makeBuiltin)
@@ -160,6 +210,7 @@
   function normalize(raw) {
     var base = fresh();
     var items = Array.isArray(raw.items) ? raw.items.filter(function (item) { return item && item.id; }) : [];
+    items = items.filter(function (item) { return item.id !== "mulk" && item.id !== "yasin"; });
     BUILTINS.forEach(function (b) {
       if (!items.some(function (item) { return item.id === b.id; })) items.push(makeBuiltin(b));
     });
@@ -180,15 +231,14 @@
         delete item.surah;
       }
     });
-    items = orderItems(items);
     var counts = {};
     if (raw.counts && typeof raw.counts === "object") {
       Object.keys(raw.counts).forEach(function (day) {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !raw.counts[day]) return;
+        if (!raw.counts[day] || typeof raw.counts[day] !== "object") return;
         var clean = {};
-        ["laan", "salam", "laanShort", "salamShort"].forEach(function (key) {
+        Object.keys(raw.counts[day]).forEach(function (key) {
           var n = Math.floor(Number(raw.counts[day][key]));
-          if (n > 0) clean[key] = Math.min(100, n);
+          if (n > 0) clean[key] = n;
         });
         if (Object.keys(clean).length) counts[day] = clean;
       });
@@ -203,8 +253,10 @@
     var scale = Number(raw.fontScale);
     if (!isFinite(scale)) scale = 1.2;
     scale = Math.min(1.75, Math.max(1, scale));
+    var offset = Number(raw.hijriOffset);
+    if (!isFinite(offset)) offset = -1;
+    offset = Math.max(-2, Math.min(2, Math.round(offset)));
     return {
-      startDate: /^\d{4}-\d{2}-\d{2}$/.test(raw.startDate) ? raw.startDate : base.startDate,
       name: String(raw.name || "").slice(0, 40),
       reminderTime: /^\d{2}:\d{2}$/.test(raw.reminderTime) ? raw.reminderTime : "08:00",
       remindersOn: !!raw.remindersOn,
@@ -214,16 +266,25 @@
       dark: !!raw.dark,
       ashuraShort: !!raw.ashuraShort,
       welcomed: !!raw.welcomed,
+      hijriOffset: offset,
       counts: counts,
       bookmark: bookmark,
-      items: items
+      items: orderItems(items)
     };
   }
 
   function loadState() {
     try {
       var raw = localStorage.getItem(KEY);
-      if (!raw) return fresh();
+      if (!raw) {
+        var old = localStorage.getItem("chehel-rooz-v1");
+        if (old) {
+          var migrated = normalize(JSON.parse(old));
+          migrated.welcomed = false;
+          return migrated;
+        }
+        return fresh();
+      }
       return normalize(JSON.parse(raw));
     } catch (e) {
       return fresh();
@@ -244,29 +305,12 @@
     document.documentElement.style.setProperty("--read-scale", String(state.fontScale || 1.2));
   }
 
-  function periodDates() {
-    var dates = [];
-    for (var i = 0; i < TOTAL; i++) dates.push(addDays(state.startDate, i));
-    return dates;
-  }
-
-  function phaseOf(iso) {
-    var diff = dayDiff(state.startDate, iso);
-    if (diff < 0) return { mode: "before", diff: diff };
-    if (diff > TOTAL - 1) return { mode: "after", diff: diff };
-    return { mode: "during", diff: diff, day: diff + 1 };
-  }
-
   function perfect(date) {
     return state.items.length > 0 && state.items.every(function (item) { return item.done[date]; });
   }
 
-  function perfectCount() {
-    return periodDates().filter(perfect).length;
-  }
-
-  function countDone(item) {
-    return periodDates().filter(function (date) { return item.done[date]; }).length;
+  function dailyDoneCount(date) {
+    return state.items.filter(function (item) { return item.done[date]; }).length;
   }
 
   function greeting() {
@@ -278,7 +322,7 @@
 
   function accentClass(item) {
     if (item.id === "ashura") return "accent-maroon";
-    if (item.id === "yasin" || item.kind === "weekday") return "accent-teal";
+    if (item.kind === "weekday") return "accent-teal";
     if (item.kind === "custom" || item.kind === "shastqaf") return "accent-brass";
     return "accent-green";
   }
@@ -336,9 +380,7 @@
   }
 
   function toggleToday(id) {
-    var today = isoLocal();
-    if (phaseOf(today).mode !== "during") return;
-    toggleDate(id, today);
+    toggleDate(id, isoLocal());
   }
 
   function markAll(date, value) {
@@ -362,6 +404,7 @@
     if (parts[0] === "read" && parts[1]) return { name: "read", id: parts[1] };
     if (parts[0] === "days") return { name: "days" };
     if (parts[0] === "settings") return { name: "settings" };
+    if (parts[0] === "adhkar" && parts[1]) return { name: "adhkar", id: parts[1] };
     if (parts[0] === "new") return { name: "edit", id: null };
     if (parts[0] === "edit" && parts[1]) return { name: "edit", id: parts[1] };
     return { name: "home" };
@@ -375,8 +418,8 @@
 
   function topbar() {
     return el("header", { class: "topbar" }, [
-      el("div", { class: "brand" }, [el("span", { class: "mark", text: "۴۰" }), el("span", { text: "چهل‌روز" })]),
-      el("div", { class: "today-label", text: formatJalali(isoLocal(), true) })
+      el("div", { class: "brand" }, [el("span", { class: "mark", text: "✦" }), el("span", { text: "اذکار" })]),
+      el("div", { class: "today-label", text: formatHijri(isoLocal(), true) })
     ]);
   }
 
@@ -387,93 +430,146 @@
     }
     return el("nav", { class: "nav" }, [
       btn("#/", "خانه", "home"),
-      btn("#/days", "روزها", "days"),
+      btn("#/days", "تقویم", "days"),
       btn("#/settings", "تنظیمات", "settings")
     ]);
   }
 
+  function getAdhkarCount(dhikr, iso) {
+    iso = iso || isoLocal();
+    if (dhikr.scope === "month") {
+      var bag = state.counts[monthKey(iso)] || {};
+      return bag[dhikr.id] || 0;
+    }
+    var dayBag = state.counts[iso] || {};
+    return dayBag[dhikr.id] || 0;
+  }
+
+  function addAdhkarCount(dhikr, delta, iso) {
+    iso = iso || isoLocal();
+    var key = dhikr.scope === "month" ? monthKey(iso) : iso;
+    var current = getAdhkarCount(dhikr, iso);
+    if (delta > 0 && current >= dhikr.target) {
+      toast("شمارش این ذکر تمام شده است.");
+      return;
+    }
+    var next = Math.max(0, Math.min(dhikr.target, current + delta));
+    if (!state.counts[key]) state.counts[key] = {};
+    if (next === 0) delete state.counts[key][dhikr.id];
+    else state.counts[key][dhikr.id] = next;
+    if (!Object.keys(state.counts[key]).length) delete state.counts[key];
+    save();
+    if (navigator.vibrate) navigator.vibrate(10);
+    if (delta > 0 && next === dhikr.target) toast("تمام شد. خدا قبول کند.");
+    focusId = "adhkar-" + dhikr.id;
+    rerender();
+  }
+
   function viewHome() {
     var today = isoLocal();
-    var phase = phaseOf(today);
-    var end = addDays(state.startDate, TOTAL - 1);
-    var doneDays = perfectCount();
-    var pct = phase.mode === "before" ? 0 : phase.mode === "after" ? 100 : (phase.day / TOTAL) * 100;
-    var dayLine = "هنوز شروع نشده";
-    var sub = "روز اول، " + formatJalali(state.startDate, true);
-    if (phase.mode === "during") {
-      dayLine = "روز " + faNum(phase.day) + " از " + faNum(TOTAL);
-      sub = formatJalali(today, true) + " · تا " + formatJalali(end, false);
-    } else if (phase.mode === "after") {
-      dayLine = "چهل روز تمام شد";
-      sub = faNum(doneDays) + " روز را کامل خوانده‌اید";
-    }
-    var pending = phase.mode === "during" ? state.items.filter(function (item) { return !item.done[today]; }) : [];
-    var yesterday = addDays(today, -1);
-    var showYesterday = periodDates().indexOf(yesterday) !== -1 && !perfect(yesterday);
+    var h = hijriOf(today);
+    var pack = monthAdhkar(today);
+    var monthDates = currentMonthDates();
+    var doneDays = monthDates.filter(perfect).length;
+    var pct = monthDates.length ? (doneDays / monthDates.length) * 100 : 0;
+    var pending = state.items.filter(function (item) { return !item.done[today]; });
 
     return el("section", {}, [
       el("div", { class: "hero" }, [
         el("p", { class: "hero-kicker", text: greeting() }),
-        el("h1", { class: "hero-day", text: dayLine }),
-        el("p", { class: "hero-sub", text: sub }),
-        el("div", { class: "bar" }, [el("span", { style: "width:" + pct + "%" })]),
-        phase.mode !== "before" ? el("p", { class: "hero-sub", text: faNum(doneDays) + " روز کامل شده" }) : null,
-        phase.mode === "during" && pending.length === 0 ? el("p", { class: "ok-line", text: "امروز تمام شد. خدا قبول کند." }) : null,
-        phase.mode === "after" ? el("button", { type: "button", class: "ghost", text: "شروع دورهٔ تازه", onclick: newCycle }) : null
+        el("h1", { class: "hero-day", text: faNum(h.hd) + " " + HIJRI_MONTHS[h.hm - 1] }),
+        el("p", { class: "hero-sub", text: WEEKDAYS[parseISO(today).getDay()] + " · سال " + faNum(h.hy) }),
+        el("div", { class: "date-pair" }, [
+          el("span", { class: "date-pill", text: "قمری: " + formatHijri(today, false) }),
+          el("span", { class: "date-pill", text: "شمسی: " + formatJalali(today, false) })
+        ]),
+        el("div", { class: "bar", style: "margin-top:14px" }, [el("span", { style: "width:" + pct + "%" })]),
+        el("p", { class: "hero-sub", text: faNum(doneDays) + " روز کامل از " + faNum(monthDates.length) + " روز این ماه" }),
+        pending.length === 0 ? el("p", { class: "ok-line", text: "برنامهٔ امروز تمام شد. خدا قبول کند." }) : null
       ]),
       !storageOk ? el("p", { class: "hint-btn", text: "این مرورگر تیک‌ها را نگه نمی‌دارد. برنامه را با Chrome یا Edge باز کنید." }) : null,
       !state.welcomed ? el("div", { class: "welcome" }, [
-        el("p", { text: "هر روز سورهٔ ملک، زیارت عاشورا، سورهٔ یس و دعای شصت قاف را بخوانید. سورهٔ مخصوص همان روز هفته هم هست؛ مثلاً شنبه فتح و یکشنبه یس. بعد از خواندن، «امروز خواندم» را بزنید." }),
+        el("p", { text: "اینجا تقویم قمری و شمسی می‌بینید. زیارت عاشورا، دعای شصت قاف و سورهٔ هر روز هفته مانده‌اند. اذکار ماه رجب هم با شمارنده اضافه شده‌اند. سورهٔ ملک و یس فقط در نوبت هفتگی‌شان می‌آیند." }),
         el("button", { type: "button", class: "primary wide", text: "باشه، شروع کنیم", onclick: function () { state.welcomed = true; save(); rerender(); } })
       ]) : null,
-      showYesterday ? el("button", {
-        type: "button",
-        class: "hint-btn",
-        text: "دیروز هنوز باز است. اگر خوانده‌اید، تیکش اینجاست.",
-        onclick: function () { selectedDate = yesterday; go("#/days"); }
-      }) : null,
       el("div", {}, state.items.map(itemCard)),
+      pack ? adhkarHomeBlock(pack, today) : el("div", { class: "block" }, [
+        el("h2", { text: "اذکار این ماه" }),
+        el("p", { class: "muted", text: "الان ماه " + HIJRI_MONTHS[h.hm - 1] + " است. اذکار ویژهٔ رجب وقتی ماه رجب باشد اینجا می‌آید." })
+      ]),
+      el("div", { class: "block" }, [
+        el("h2", { text: "سوره‌های هفته" }),
+        el("div", { class: "schedule" }, [6, 0, 1, 2, 3, 4, 5].map(function (d) {
+          var info = WEEKDAY_SURAHS[d];
+          return el("div", { class: "schedule-row" }, [
+            el("span", { text: WEEKDAYS[d] }),
+            el("span", { text: info.name })
+          ]);
+        }))
+      ]),
       el("button", { type: "button", class: "ghost wide", text: "اگر چیز دیگری هم می‌خوانید، اضافه کنید", onclick: function () { go("#/new"); } })
+    ]);
+  }
+
+  function adhkarHomeBlock(pack, today) {
+    return el("div", { class: "block" }, [
+      el("h2", { text: "اذکار ماه " + pack.name }),
+      el("p", { class: "muted", text: pack.note }),
+      el("div", {}, pack.items.map(function (dhikr) {
+        var count = getAdhkarCount(dhikr, today);
+        var done = count >= dhikr.target;
+        return el("article", { class: "card accent-brass" }, [
+          el("div", { class: "card-head" }, [
+            el("h3", { class: "card-title", text: dhikr.title }),
+            el("span", { class: "card-count", text: faNum(count) + " / " + faNum(dhikr.target) })
+          ]),
+          el("p", { class: "status", text: dhikr.scope === "month" ? "در طول ماه" : "هر روز" }),
+          el("p", { class: "small", text: dhikr.hint }),
+          el("div", { class: "actions" }, [
+            el("button", {
+              type: "button",
+              class: done ? "done" : "primary",
+              id: "adhkar-" + dhikr.id,
+              onclick: function () { addAdhkarCount(dhikr, 1, today); }
+            }, [done ? "تمام شد" : "یکی شمردم"]),
+            el("button", { type: "button", class: "ghost", text: "متن", onclick: function () { go("#/adhkar/" + dhikr.id); } })
+          ])
+        ]);
+      }))
     ]);
   }
 
   function itemCard(item) {
     var today = isoLocal();
-    var phase = phaseOf(today);
-    var during = phase.mode === "during";
     var on = !!item.done[today];
-    var status = !during ? "خارج از این چهل روز" : on ? "امروز خوانده شد" : "برای امروز مانده";
-    if (item.kind === "weekday" && during) {
-      status = (on ? "امروز خوانده شد · " : "امروز: ") + weekdayInfo(today).name;
-    }
+    var status = on ? "امروز خوانده شد" : "برای امروز مانده";
+    if (item.kind === "weekday") status = (on ? "امروز خوانده شد · " : "امروز: ") + weekdayInfo(today).name;
     return el("article", { class: "card " + accentClass(item) }, [
       el("div", { class: "card-head" }, [
         el("h2", { class: "card-title", text: itemTitle(item, today) }),
-        el("span", { class: "card-count", text: faNum(countDone(item)) + " از " + faNum(TOTAL) })
+        el("span", { class: "card-count", text: on ? "✓" : "—" })
       ]),
       el("p", { class: "status", text: status }),
       el("div", { class: "actions" }, [
-        during ? el("button", {
+        el("button", {
           type: "button",
           class: on ? "done" : "primary",
           onclick: function () { toggleToday(item.id); }
-        }, [on ? "خوانده شد" : "امروز خواندم"]) : null,
+        }, [on ? "خوانده شد" : "امروز خواندم"]),
         el("button", { type: "button", class: "ghost", text: "خواندن", onclick: function () { go("#/read/" + item.id); } })
       ])
     ]);
   }
 
-function todayButton(item) {
-  var today = isoLocal();
-  var phase = phaseOf(today);
-  if (phase.mode !== "during") return null;
-  var on = !!item.done[today];
-  return el("button", {
-    type: "button",
-    class: on ? "done" : "primary",
-    onclick: function () { toggleToday(item.id); }
-  }, [on ? "امروز خوانده شد" : "امروز خواندم"]);
-}
+  function todayButton(item) {
+    var today = isoLocal();
+    var on = !!item.done[today];
+    return el("button", {
+      type: "button",
+      class: on ? "done" : "primary",
+      onclick: function () { toggleToday(item.id); }
+    }, [on ? "امروز خوانده شد" : "امروز خواندم"]);
+  }
 
   function viewRead(id) {
     var item = state.items.filter(function (it) { return it.id === id; })[0];
@@ -516,8 +612,62 @@ function todayButton(item) {
         })
       ]),
       el("h1", { class: "page-title", text: itemTitle(item, today) }),
-      item.kind === "weekday" ? el("p", { class: "muted", text: "هر روز هفته یک سوره دارد: شنبه فتح، یکشنبه یس، دوشنبه واقعه، سه‌شنبه الرحمن، چهارشنبه جن، پنجشنبه ملک، جمعه سجده." }) : null,
+      item.kind === "weekday" ? el("p", { class: "muted", text: "شنبه فتح · یکشنبه یس · دوشنبه واقعه · سه‌شنبه الرحمن · چهارشنبه جن · پنجشنبه ملک · جمعه سجده" }) : null,
       body
+    ]);
+  }
+
+  function viewAdhkar(id) {
+    var pack = monthAdhkar(isoLocal());
+    var dhikr = pack && pack.items.filter(function (item) { return item.id === id; })[0];
+    if (!dhikr) {
+      return el("section", {}, [
+        el("h1", { class: "page-title", text: "این ذکر پیدا نشد" }),
+        el("button", { type: "button", class: "primary", text: "برگشت", onclick: function () { go("#/"); } })
+      ]);
+    }
+    var count = getAdhkarCount(dhikr);
+    var done = count >= dhikr.target;
+    return el("section", {}, [
+      el("div", { class: "toolbar" }, [
+        el("button", { type: "button", class: "ghost", text: "برگشت", onclick: function () { go("#/"); } }),
+        el("button", { type: "button", class: "ghost", text: "بزرگ‌تر", onclick: function () { stepFont(1); } }),
+        el("button", { type: "button", class: "ghost", text: "کوچک‌تر", onclick: function () { stepFont(-1); } })
+      ]),
+      el("h1", { class: "page-title", text: dhikr.title }),
+      el("p", { class: "muted", text: dhikr.hint }),
+      el("div", { class: "card" }, [
+        el("p", { class: "script", text: dhikr.arabic }),
+        dhikr.after ? el("div", { class: "short-phrase" }, [
+          el("p", { class: "small", text: "بعد از تمام شدن، بگویید:" }),
+          el("p", { class: "script", text: dhikr.after })
+        ]) : null
+      ]),
+      el("div", { class: "counter-card" + (done ? " full" : "") }, [
+        el("div", { class: "counter-num", text: faNum(count) }),
+        el("p", { class: "center", text: "از " + faNum(dhikr.target) + " · مانده " + faNum(dhikr.target - count) }),
+        el("button", {
+          type: "button",
+          id: "adhkar-" + dhikr.id,
+          class: "primary wide",
+          text: done ? "تمام شد" : "یکی شمردم",
+          onclick: function () { addAdhkarCount(dhikr, 1); }
+        }),
+        el("div", { class: "actions" }, [
+          el("button", { type: "button", class: "ghost", text: "یکی کم کن", onclick: function () { addAdhkarCount(dhikr, -1); } }),
+          el("button", { type: "button", class: "ghost", text: "از نو", onclick: async function () {
+            var ok = await ask("شمارنده صفر شود؟");
+            if (!ok) return;
+            var key = dhikr.scope === "month" ? monthKey(isoLocal()) : isoLocal();
+            if (state.counts[key]) {
+              delete state.counts[key][dhikr.id];
+              if (!Object.keys(state.counts[key]).length) delete state.counts[key];
+            }
+            save();
+            rerender();
+          } })
+        ])
+      ])
     ]);
   }
 
@@ -529,7 +679,7 @@ function todayButton(item) {
     var bookmark = state.bookmark[key] || 0;
     return el("div", {}, [
       el("p", { class: "muted center", text: data.arabicName + " · " + faNum(data.ayahs.length) + " آیه" }),
-      el("p", { class: "small center", id: "trStatus", text: state.showTranslation ? "ترجمه با اولین اتصال اینترنت می‌ماند روی همین رایانه." : "" }),
+      el("p", { class: "small center", id: "trStatus", text: state.showTranslation ? "ترجمه با اولین اتصال اینترنت می‌ماند روی همین دستگاه." : "" }),
       bookmark > 0 ? el("button", {
         type: "button",
         class: "ghost",
@@ -551,7 +701,7 @@ function todayButton(item) {
           state.showTranslation ? el("p", { class: "tr", "data-tr": String(ayah.n), text: "…" }) : null
         ]);
       })),
-      el("p", { class: "small center", text: "صوت: مشاری بن راشد العفاسی. با زدن هر آیه، خواندن از همان‌جا شروع می‌شود." })
+      el("p", { class: "small center", text: "صوت: مشاری بن راشد العفاسی. با زدن هر آیه، از همان‌جا شروع می‌شود." })
     ]);
   }
 
@@ -571,11 +721,7 @@ function todayButton(item) {
 
   function ashuraView() {
     var chips = [
-      ["salam", "سلام"],
-      ["mosibat", "مصیبت"],
-      ["laan", "صد لعن"],
-      ["salam100", "صد سلام"],
-      ["sajdah", "سجده"]
+      ["salam", "سلام"], ["mosibat", "مصیبت"], ["laan", "صد لعن"], ["salam100", "صد سلام"], ["sajdah", "سجده"]
     ];
     return el("div", {}, [
       el("div", { class: "chips" }, chips.map(function (chip) {
@@ -593,8 +739,8 @@ function todayButton(item) {
         el("button", { type: "button", class: state.ashuraShort ? "on" : "", onclick: function () { setShort(true); } }, ["یک بار و نود و نه بار کوتاه"])
       ]),
       el("p", { class: "small", text: state.ashuraShort
-        ? "یک بار متن کامل را بخوانید و نود و نه بار جملهٔ کوتاه را بگویید. این شیوه در روایت برای کسی آمده که صد بار کامل برایش سخت است."
-        : "هر بخش را به ترتیب بخوانید. روی لعن و سلام، هر بار که خواندید دکمهٔ شمارنده را بزنید."
+        ? "یک بار متن کامل را بخوانید و نود و نه بار جملهٔ کوتاه را بگویید."
+        : "هر بخش را به ترتیب بخوانید. روی لعن و سلام، هر بار دکمهٔ شمارنده را بزنید."
       }),
       el("div", {}, window.ASHURA.sections.map(renderSection)),
       el("p", { class: "small", text: window.ASHURA.note })
@@ -695,7 +841,7 @@ function todayButton(item) {
   function customView(item) {
     if (!item.text) {
       return el("div", { class: "block" }, [
-        el("p", { text: "برای این مورد متنی نوشته نشده. تیک روزانه‌اش روی صفحهٔ اول است." }),
+        el("p", { text: "برای این مورد متنی نوشته نشده." }),
         el("button", { type: "button", class: "primary", text: "نوشتن متن", onclick: function () { go("#/edit/" + item.id); } })
       ]);
     }
@@ -706,7 +852,7 @@ function todayButton(item) {
   }
 
   function chosenDate() {
-    var dates = periodDates();
+    var dates = currentMonthDates();
     if (selectedDate && dates.indexOf(selectedDate) !== -1) return selectedDate;
     var today = isoLocal();
     if (dates.indexOf(today) !== -1) return today;
@@ -714,15 +860,22 @@ function todayButton(item) {
   }
 
   function viewDays() {
-    var dates = periodDates();
+    var dates = currentMonthDates();
     var selected = chosenDate();
     var today = isoLocal();
+    var h = hijriOf(selected);
+    var firstWeekday = parseISO(dates[0]).getDay();
+    var cells = [];
+    for (var i = 0; i < firstWeekday; i++) cells.push(null);
+    dates.forEach(function (date) { cells.push(date); });
+
     return el("section", {}, [
-      el("h1", { class: "page-title", text: "چهل روز" }),
+      el("h1", { class: "page-title", text: HIJRI_MONTHS[h.hm - 1] + " " + faNum(h.hy) }),
       el("p", { class: "muted", text: formatJalali(dates[0], false) + " تا " + formatJalali(dates[dates.length - 1], false) }),
       el("div", { class: "day-panel", id: "dayPanel" }, [
-        el("h2", { text: "روز " + faNum(dates.indexOf(selected) + 1) + " · " + formatJalali(selected, true) }),
-        selected > today ? el("p", { class: "small", text: "این روز هنوز نرسیده. اگر جلوتر خواندید، تیک بزنید." }) : null,
+        el("h2", { text: formatHijri(selected, true) }),
+        el("p", { class: "small", text: "شمسی: " + formatJalali(selected, false) }),
+        selected > today ? el("p", { class: "small", text: "این روز هنوز نرسیده." }) : null,
         el("div", { class: "chips" }, state.items.map(function (item) {
           var on = !!item.done[selected];
           return el("button", {
@@ -741,37 +894,37 @@ function todayButton(item) {
         el("span", { class: "lg some", text: "بعضی" }),
         el("span", { class: "lg", text: "هنوز نه" })
       ]),
-      el("div", { class: "grid" }, dates.map(function (date, index) { return dayCell(date, index, today, selected); }))
+      el("div", { class: "grid" }, WEEKDAY_SHORT.map(function (w) {
+        return el("div", { class: "weekday-head", text: w });
+      }).concat(cells.map(function (date) {
+        if (!date) return el("div", { class: "cell empty" });
+        return dayCell(date, today, selected);
+      })))
     ]);
   }
 
-  function dayCell(date, index, today, selected) {
-    var doneCount = state.items.filter(function (item) { return item.done[date]; }).length;
+  function dayCell(date, today, selected) {
+    var doneCount = dailyDoneCount(date);
     var total = state.items.length;
+    var h = hijriOf(date);
     var cls = "cell";
     if (total && doneCount === total) cls += " all";
     else if (doneCount > 0) cls += " some";
     if (date === today) cls += " today";
     if (date === selected) cls += " selected";
     if (date > today) cls += " future";
-    var marks = total > 6
-      ? el("span", { class: "cell-tag", text: faNum(doneCount) + "/" + faNum(total) })
-      : el("span", { class: "dots" }, state.items.map(function (item) {
-          return el("i", { class: item.done[date] ? "dot on" : "dot" });
-        }));
     return el("button", {
       type: "button",
       class: cls,
       onclick: function () { selectedDate = date; rerender(); }
     }, [
-      el("span", { class: "cell-num", text: faNum(index + 1) }),
-      date === today ? el("span", { class: "cell-tag", text: "امروز" }) : null,
-      marks
+      el("span", { class: "cell-num", text: faNum(h.hd) }),
+      date === today ? el("span", { class: "cell-tag", text: "امروز" }) : el("span", { class: "cell-tag", text: faNum(doneCount) + "/" + faNum(total) })
     ]);
   }
 
   function viewSettings() {
-    var end = addDays(state.startDate, TOTAL - 1);
+    var h = hijriOf(isoLocal());
     return el("section", {}, [
       el("h1", { class: "page-title", text: "تنظیمات" }),
       el("div", { class: "block" }, [
@@ -780,28 +933,21 @@ function todayButton(item) {
           type: "text",
           maxlength: "40",
           value: state.name,
-          placeholder: "اگر دوست دارید، اینجا نوشته شود",
+          placeholder: "اگر دوست دارید",
           oninput: function (e) { state.name = e.target.value.slice(0, 40); save(); }
         })
       ]),
       el("div", { class: "block" }, [
-        el("h2", { text: "شروع چهل روز" }),
-        el("p", { class: "muted", text: "از " + formatJalali(state.startDate, true) + " تا " + formatJalali(end, false) }),
-        el("p", { class: "small", text: "تیک‌ها روی تاریخ خودشان می‌مانند." }),
-        el("input", {
-          type: "date",
-          value: state.startDate,
-          onchange: function (e) {
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) return;
-            state.startDate = e.target.value;
-            save();
-            rerender();
-          }
-        }),
-        el("div", { class: "actions" }, [
-          el("button", { type: "button", class: "ghost", text: "شروع از امروز", onclick: function () { setStart(0); } }),
-          el("button", { type: "button", class: "ghost", text: "شروع از فردا", onclick: function () { setStart(1); } })
-        ])
+        el("h2", { text: "تنظیم تاریخ قمری" }),
+        el("p", { class: "muted", text: "الان: " + formatHijri(isoLocal(), true) }),
+        el("p", { class: "small", text: "اگر تقویم یک روز جلو یا عقب بود، اینجا درستش کنید." }),
+        el("div", { class: "segment" }, [-1, 0, 1].map(function (off) {
+          return el("button", {
+            type: "button",
+            class: state.hijriOffset === off ? "on" : "",
+            onclick: function () { state.hijriOffset = off; save(); rerender(); }
+          }, [off === -1 ? "یک روز عقب" : off === 0 ? "پیش‌فرض" : "یک روز جلو"]);
+        }))
       ]),
       el("div", { class: "block" }, [
         el("h2", { text: "یادآوری" }),
@@ -811,27 +957,21 @@ function todayButton(item) {
           value: state.reminderTime,
           onchange: function (e) { state.reminderTime = e.target.value || "08:00"; save(); }
         }),
-        el("p", { class: "small", text: "اگر این صفحه باز باشد و شما جای دیگری از رایانه کار کنید، سر همین ساعت یک پیام می‌آید." }),
-        el("div", { class: "actions" }, [
-          el("button", { type: "button", class: state.remindersOn ? "done" : "primary", text: state.remindersOn ? "یادآوری روشن است" : "روشن کردن یادآوری", onclick: enableReminder }),
-          state.remindersOn ? el("button", { type: "button", class: "ghost", text: "خاموش", onclick: function () { state.remindersOn = false; save(); rerender(); } }) : null
-        ]),
-        el("p", { class: "small", text: "برای اینکه رایانه هر روز خودش برنامه را باز کند، در همین پوشه فایل «یادآوری» را یک بار باز کنید و ساعت را بنویسید. خاموش کردنش با فایل «خاموش کردن یادآوری» است." })
-      ]),
-      el("div", { class: "block" }, [
-        el("h2", { text: "اندازهٔ نوشتهٔ قرآن و زیارت" }),
-        el("p", { class: "script", text: "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ" }),
-        el("div", { class: "actions" }, [
-          el("button", { type: "button", class: "ghost", text: "بزرگ‌تر", onclick: function () { stepFont(1); } }),
-          el("button", { type: "button", class: "ghost", text: "کوچک‌تر", onclick: function () { stepFont(-1); } })
-        ]),
         el("div", { class: "actions" }, [
           el("button", {
             type: "button",
-            class: state.showTranslation ? "done" : "ghost",
-            text: state.showTranslation ? "ترجمه روشن است" : "ترجمه خاموش است",
-            onclick: function () { state.showTranslation = !state.showTranslation; save(); rerender(); }
+            class: state.remindersOn ? "done" : "primary",
+            text: state.remindersOn ? "یادآوری روشن است" : "روشن کردن یادآوری",
+            onclick: enableReminder
           }),
+          state.remindersOn ? el("button", { type: "button", class: "ghost", text: "خاموش", onclick: function () { state.remindersOn = false; save(); rerender(); } }) : null
+        ])
+      ]),
+      el("div", { class: "block" }, [
+        el("h2", { text: "ظاهر" }),
+        el("div", { class: "actions" }, [
+          el("button", { type: "button", class: "ghost", text: "بزرگ‌تر", onclick: function () { stepFont(1); } }),
+          el("button", { type: "button", class: "ghost", text: "کوچک‌تر", onclick: function () { stepFont(-1); } }),
           el("button", {
             type: "button",
             class: state.dark ? "done" : "ghost",
@@ -853,24 +993,15 @@ function todayButton(item) {
         el("button", { type: "button", class: "primary wide", text: "افزودن مورد جدید", onclick: function () { go("#/new"); } })
       ]),
       el("div", { class: "block" }, [
-        el("h2", { text: "نگه‌داشتن تیک‌ها" }),
-        el("p", { class: "small", text: "تیک‌ها روی همین رایانه و همین مرورگر می‌مانند. یک پروندهٔ پشتیبان هم بگیرید تا اگر صفحه پاک شد، برگردد." }),
+        el("h2", { text: "پشتیبان" }),
         el("div", { class: "actions" }, [
           el("button", { type: "button", class: "ghost", text: "ذخیرهٔ پشتیبان", onclick: exportBackup }),
-          el("button", { type: "button", class: "ghost", text: "بازگرداندن پشتیبان", onclick: function () { document.getElementById("importFile").click(); } })
+          el("button", { type: "button", class: "ghost", text: "بازگرداندن", onclick: function () { document.getElementById("importFile").click(); } })
         ]),
         el("input", { type: "file", id: "importFile", accept: "application/json", hidden: true, onchange: onImport }),
-        el("button", { type: "button", class: "danger", text: "شروع دورهٔ تازه", onclick: newCycle })
+        el("p", { class: "small", text: "ماه جاری: " + HIJRI_MONTHS[h.hm - 1] + " " + faNum(h.hy) })
       ])
     ]);
-  }
-
-  function setStart(offset) {
-    var date = new Date();
-    date.setDate(date.getDate() + offset);
-    state.startDate = isoLocal(date);
-    save();
-    rerender();
   }
 
   function stepFont(delta) {
@@ -901,13 +1032,13 @@ function todayButton(item) {
     state.remindersOn = true;
     save();
     if (!("Notification" in window)) {
-      toast("این مرورگر پیام جدا نشان نمی‌دهد. خودِ صفحه یادآوری است.");
+      toast("این مرورگر پیام جدا نشان نمی‌دهد.");
       rerender();
       return;
     }
     try {
       var perm = await Notification.requestPermission();
-      if (perm !== "granted") toast("اجازه داده نشد. هر بار که برنامه را باز کنید، روز را می‌بینید.");
+      if (perm !== "granted") toast("اجازه داده نشد.");
     } catch (e) {
       toast("اجازهٔ پیام داده نشد.");
     }
@@ -925,14 +1056,12 @@ function todayButton(item) {
     if (!passed) return;
     var today = isoLocal(now);
     if (state.lastNotified === today) return;
-    var phase = phaseOf(today);
-    if (phase.mode !== "during") return;
     var pending = state.items.filter(function (item) { return !item.done[today]; });
     if (!pending.length) return;
     state.lastNotified = today;
     save();
-    var note = new Notification("یادآوری چهل‌روز", {
-      body: "امروز روز " + faNum(phase.day) + " است. مانده: " + pending.map(function (item) { return itemTitle(item); }).join("، ")
+    var note = new Notification("یادآوری اذکار", {
+      body: formatHijri(today, false) + " · مانده: " + pending.map(function (item) { return itemTitle(item); }).join("، ")
     });
     note.onclick = function () { window.focus(); note.close(); };
   }
@@ -941,12 +1070,12 @@ function todayButton(item) {
     var blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
     var link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = "chehel-rooz-backup.json";
+    link.download = "adhkar-backup.json";
     document.body.appendChild(link);
     link.click();
     link.remove();
     setTimeout(function () { URL.revokeObjectURL(link.href); }, 1500);
-    toast("پروندهٔ پشتیبان ذخیره شد.");
+    toast("پشتیبان ذخیره شد.");
   }
 
   function onImport(e) {
@@ -972,18 +1101,6 @@ function todayButton(item) {
     reader.readAsText(file);
   }
 
-  async function newCycle() {
-    var ok = await ask("تیک‌های این دوره پاک شود و از امروز دورهٔ تازه شروع شود؟");
-    if (!ok) return;
-    state.startDate = isoLocal();
-    state.counts = {};
-    state.bookmark = {};
-    state.items.forEach(function (item) { item.done = {}; });
-    save();
-    toast("دورهٔ تازه از امروز شروع شد.");
-    go("#/");
-  }
-
   function viewEdit(id) {
     var item = id ? state.items.filter(function (it) { return it.id === id; })[0] : null;
     if (id && !item) return el("p", { text: "این مورد پیدا نشد." });
@@ -998,8 +1115,8 @@ function todayButton(item) {
           document.getElementById("fTitle").value = name;
         } }, [name]);
       })) : null,
-      builtin ? el("p", { class: "muted", text: "متن این مورد داخل برنامه هست." }) : el("label", { class: "label", text: "متن، اگر دوست دارید همین‌جا بخوانید" }),
-      builtin ? null : el("textarea", { id: "fText", maxlength: "20000", placeholder: "دعا یا ذکر را اینجا بگذارید. اگر خالی بماند، فقط تیک روزانه می‌ماند." }, [item && item.text ? item.text : ""]),
+      builtin ? el("p", { class: "muted", text: "متن این مورد داخل برنامه هست." }) : el("label", { class: "label", text: "متن" }),
+      builtin ? null : el("textarea", { id: "fText", maxlength: "20000", placeholder: "اگر دوست دارید اینجا بنویسید." }, [item && item.text ? item.text : ""]),
       el("div", { class: "actions" }, [
         el("button", { type: "submit", class: "primary", text: "ذخیره" }),
         el("button", { type: "button", class: "ghost", text: "انصراف", onclick: function () { go("#/"); } })
@@ -1186,11 +1303,8 @@ function todayButton(item) {
 
   function updateTitle() {
     var today = isoLocal();
-    var phase = phaseOf(today);
-    if (phase.mode === "during") {
-      var left = state.items.filter(function (item) { return !item.done[today]; }).length;
-      document.title = left ? "روز " + faNum(phase.day) + " — مانده " + faNum(left) : "روز " + faNum(phase.day) + " تمام شد";
-    } else document.title = "چهل‌روز";
+    var left = state.items.filter(function (item) { return !item.done[today]; }).length;
+    document.title = left ? formatHijri(today, false) + " — مانده " + faNum(left) : formatHijri(today, false) + " تمام شد";
   }
 
   function renderAt(keep) {
@@ -1206,12 +1320,12 @@ function todayButton(item) {
     else if (route.name === "days") body = viewDays();
     else if (route.name === "settings") body = viewSettings();
     else if (route.name === "edit") body = viewEdit(route.id);
+    else if (route.name === "adhkar") body = viewAdhkar(route.id);
     else {
       item = state.items.filter(function (it) { return it.id === route.id; })[0] || null;
       body = viewRead(route.id);
     }
-    var parts = [topbar(), el("main", { class: "wrap" }, [body])];
-    parts.push(nav(route.name));
+    var parts = [topbar(), el("main", { class: "wrap" }, [body]), nav(route.name)];
     document.getElementById("app").replaceChildren.apply(document.getElementById("app"), parts);
     if (keep) window.scrollTo(0, savedY);
     else window.scrollTo(0, 0);
