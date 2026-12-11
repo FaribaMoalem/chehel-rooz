@@ -180,6 +180,53 @@
     return pack || null;
   }
 
+  function isLastHijriDay(iso) {
+    iso = iso || isoLocal();
+    var h = hijriOf(iso);
+    var dates = daysInHijriMonth(h.hy, h.hm);
+    return dates.length > 0 && dates[dates.length - 1] === iso;
+  }
+
+  function resolveDhikr(dhikr) {
+    if (!dhikr) return null;
+    if (!dhikr.variants) return dhikr;
+    var key = (state.adhkarPrefs && state.adhkarPrefs[dhikr.id]) || dhikr.defaultVariant || Object.keys(dhikr.variants)[0];
+    var variant = dhikr.variants[key] || dhikr.variants[dhikr.defaultVariant] || dhikr.variants[Object.keys(dhikr.variants)[0]];
+    return Object.assign({}, dhikr, {
+      variantKey: key,
+      target: variant.target,
+      daily: variant.daily,
+      lastDay: variant.lastDay,
+      hint: (dhikr.hint || "") + (variant.hint ? " " + variant.hint : ""),
+      variantLabel: variant.label
+    });
+  }
+
+  function dhikrTarget(dhikr) {
+    var d = resolveDhikr(dhikr);
+    if (!d) return 0;
+    if (d.mode === "check") return 1;
+    return Number(d.target) || 0;
+  }
+
+  function todaySuggest(dhikr, iso) {
+    var d = resolveDhikr(dhikr);
+    if (!d || d.daily == null) return null;
+    return isLastHijriDay(iso) && d.lastDay != null ? d.lastDay : d.daily;
+  }
+
+  function setAdhkarVariant(id, key) {
+    if (!state.adhkarPrefs) state.adhkarPrefs = {};
+    state.adhkarPrefs[id] = key;
+    save();
+    rerender();
+  }
+
+  function openExternal(url) {
+    if (!url) return;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
   function fresh() {
     return {
       name: "",
@@ -193,6 +240,7 @@
       welcomed: false,
       hijriOffset: -1,
       counts: {},
+      adhkarPrefs: {},
       bookmark: {},
       items: BUILTINS.map(makeBuiltin)
     };
@@ -268,6 +316,7 @@
       welcomed: !!raw.welcomed,
       hijriOffset: offset,
       counts: counts,
+      adhkarPrefs: raw.adhkarPrefs && typeof raw.adhkarPrefs === "object" ? raw.adhkarPrefs : {},
       bookmark: bookmark,
       items: orderItems(items)
     };
@@ -437,31 +486,58 @@
 
   function getAdhkarCount(dhikr, iso) {
     iso = iso || isoLocal();
-    if (dhikr.scope === "month") {
+    var d = resolveDhikr(dhikr);
+    if (!d) return 0;
+    if (d.scope === "month") {
       var bag = state.counts[monthKey(iso)] || {};
-      return bag[dhikr.id] || 0;
+      return bag[d.id] || 0;
     }
     var dayBag = state.counts[iso] || {};
-    return dayBag[dhikr.id] || 0;
+    return dayBag[d.id] || 0;
+  }
+
+  function adhkarStorageKey(dhikr, iso) {
+    iso = iso || isoLocal();
+    return dhikr.scope === "month" ? monthKey(iso) : iso;
   }
 
   function addAdhkarCount(dhikr, delta, iso) {
     iso = iso || isoLocal();
-    var key = dhikr.scope === "month" ? monthKey(iso) : iso;
-    var current = getAdhkarCount(dhikr, iso);
-    if (delta > 0 && current >= dhikr.target) {
+    var d = resolveDhikr(dhikr);
+    if (!d || d.mode === "check") return;
+    var key = adhkarStorageKey(d, iso);
+    var target = dhikrTarget(d);
+    var current = getAdhkarCount(d, iso);
+    if (delta > 0 && current >= target) {
       toast("شمارش این ذکر تمام شده است.");
       return;
     }
-    var next = Math.max(0, Math.min(dhikr.target, current + delta));
+    var next = Math.max(0, Math.min(target, current + delta));
     if (!state.counts[key]) state.counts[key] = {};
-    if (next === 0) delete state.counts[key][dhikr.id];
-    else state.counts[key][dhikr.id] = next;
+    if (next === 0) delete state.counts[key][d.id];
+    else state.counts[key][d.id] = next;
     if (!Object.keys(state.counts[key]).length) delete state.counts[key];
     save();
     if (navigator.vibrate) navigator.vibrate(10);
-    if (delta > 0 && next === dhikr.target) toast("تمام شد. خدا قبول کند.");
-    focusId = "adhkar-" + dhikr.id;
+    if (delta > 0 && next === target) toast("تمام شد. خدا قبول کند.");
+    focusId = "adhkar-" + d.id;
+    rerender();
+  }
+
+  function toggleAdhkarCheck(dhikr, iso) {
+    iso = iso || isoLocal();
+    var d = resolveDhikr(dhikr);
+    if (!d) return;
+    var key = adhkarStorageKey(d, iso);
+    var current = getAdhkarCount(d, iso);
+    if (!state.counts[key]) state.counts[key] = {};
+    if (current > 0) delete state.counts[key][d.id];
+    else state.counts[key][d.id] = 1;
+    if (!Object.keys(state.counts[key]).length) delete state.counts[key];
+    save();
+    if (navigator.vibrate) navigator.vibrate(10);
+    if (current === 0) toast("خدا قبول کند.");
+    focusId = "adhkar-" + d.id;
     rerender();
   }
 
@@ -489,7 +565,7 @@
       ]),
       !storageOk ? el("p", { class: "hint-btn", text: "این مرورگر تیک‌ها را نگه نمی‌دارد. برنامه را با Chrome یا Edge باز کنید." }) : null,
       !state.welcomed ? el("div", { class: "welcome" }, [
-        el("p", { text: "اینجا تقویم قمری و شمسی می‌بینید. زیارت عاشورا، دعای شصت قاف و سورهٔ هر روز هفته مانده‌اند. اذکار ماه رجب هم با شمارنده اضافه شده‌اند. سورهٔ ملک و یس فقط در نوبت هفتگی‌شان می‌آیند." }),
+        el("p", { text: "اینجا تقویم قمری و شمسی می‌بینید. زیارت عاشورا، دعای شصت قاف و سورهٔ هر روز هفته مانده‌اند. اعمال ماه رجب هم با شمارنده و تیک اضافه شده‌اند. سورهٔ ملک و یس فقط در نوبت هفتگی‌شان می‌آیند." }),
         el("button", { type: "button", class: "primary wide", text: "باشه، شروع کنیم", onclick: function () { state.welcomed = true; save(); rerender(); } })
       ]) : null,
       el("div", {}, state.items.map(itemCard)),
@@ -513,26 +589,61 @@
 
   function adhkarHomeBlock(pack, today) {
     return el("div", { class: "block" }, [
-      el("h2", { text: "اذکار ماه " + pack.name }),
+      el("h2", { text: "اعمال ماه " + pack.name }),
       el("p", { class: "muted", text: pack.note }),
-      el("div", {}, pack.items.map(function (dhikr) {
+      pack.tableLink ? el("button", {
+        type: "button",
+        class: "ghost wide",
+        text: "جدول مراقبه برای چاپ",
+        onclick: function () { openExternal(pack.tableLink); }
+      }) : null,
+      el("div", {}, pack.items.map(function (raw) {
+        var dhikr = resolveDhikr(raw);
         var count = getAdhkarCount(dhikr, today);
-        var done = count >= dhikr.target;
+        var target = dhikrTarget(dhikr);
+        var done = count >= target;
+        var suggest = todaySuggest(dhikr, today);
+        var status = dhikr.mode === "check"
+          ? (done ? "امروز انجام شد" : "برای امروز مانده")
+          : (dhikr.scope === "month" ? "در طول ماه" : "هر روز");
+        if (suggest != null) status += " · پیشنهاد امروز " + faNum(suggest);
         return el("article", { class: "card accent-brass" }, [
           el("div", { class: "card-head" }, [
             el("h3", { class: "card-title", text: dhikr.title }),
-            el("span", { class: "card-count", text: faNum(count) + " / " + faNum(dhikr.target) })
+            el("span", { class: "card-count", text: dhikr.mode === "check" ? (done ? "✓" : "—") : (faNum(count) + " / " + faNum(target)) })
           ]),
-          el("p", { class: "status", text: dhikr.scope === "month" ? "در طول ماه" : "هر روز" }),
+          el("p", { class: "status", text: status }),
           el("p", { class: "small", text: dhikr.hint }),
-          el("div", { class: "actions" }, [
-            el("button", {
+          dhikr.variants ? el("div", { class: "actions" }, Object.keys(dhikr.variants).map(function (key) {
+            var v = dhikr.variants[key];
+            return el("button", {
               type: "button",
-              class: done ? "done" : "primary",
-              id: "adhkar-" + dhikr.id,
-              onclick: function () { addAdhkarCount(dhikr, 1, today); }
-            }, [done ? "تمام شد" : "یکی شمردم"]),
-            el("button", { type: "button", class: "ghost", text: "متن", onclick: function () { go("#/adhkar/" + dhikr.id); } })
+              class: dhikr.variantKey === key ? "on" : "ghost",
+              text: v.label,
+              onclick: function () { setAdhkarVariant(dhikr.id, key); }
+            });
+          })) : null,
+          el("div", { class: "actions" }, [
+            dhikr.mode === "check"
+              ? el("button", {
+                type: "button",
+                class: done ? "done" : "primary",
+                id: "adhkar-" + dhikr.id,
+                onclick: function () { toggleAdhkarCheck(dhikr, today); }
+              }, [done ? "انجام شد" : "انجام دادم"])
+              : el("button", {
+                type: "button",
+                class: done ? "done" : "primary",
+                id: "adhkar-" + dhikr.id,
+                onclick: function () { addAdhkarCount(dhikr, 1, today); }
+              }, [done ? "تمام شد" : "یکی شمردم"]),
+            el("button", { type: "button", class: "ghost", text: dhikr.arabic ? "متن" : "جزئیات", onclick: function () { go("#/adhkar/" + dhikr.id); } }),
+            dhikr.link ? el("button", {
+              type: "button",
+              class: "ghost",
+              text: dhikr.linkLabel || "لینک",
+              onclick: function () { openExternal(dhikr.link); }
+            }) : null
           ])
         ]);
       }))
@@ -618,16 +729,21 @@
   }
 
   function viewAdhkar(id) {
-    var pack = monthAdhkar(isoLocal());
-    var dhikr = pack && pack.items.filter(function (item) { return item.id === id; })[0];
+    var today = isoLocal();
+    var pack = monthAdhkar(today);
+    var raw = pack && pack.items.filter(function (item) { return item.id === id; })[0];
+    var dhikr = resolveDhikr(raw);
     if (!dhikr) {
       return el("section", {}, [
         el("h1", { class: "page-title", text: "این ذکر پیدا نشد" }),
         el("button", { type: "button", class: "primary", text: "برگشت", onclick: function () { go("#/"); } })
       ]);
     }
-    var count = getAdhkarCount(dhikr);
-    var done = count >= dhikr.target;
+    var count = getAdhkarCount(dhikr, today);
+    var target = dhikrTarget(dhikr);
+    var done = count >= target;
+    var suggest = todaySuggest(dhikr, today);
+    var steps = [1, 10, 35, 100].filter(function (n) { return n === 1 || target >= n * 2; });
     return el("section", {}, [
       el("div", { class: "toolbar" }, [
         el("button", { type: "button", class: "ghost", text: "برگشت", onclick: function () { go("#/"); } }),
@@ -636,38 +752,75 @@
       ]),
       el("h1", { class: "page-title", text: dhikr.title }),
       el("p", { class: "muted", text: dhikr.hint }),
-      el("div", { class: "card" }, [
+      suggest != null ? el("p", { class: "ok-line", text: "پیشنهاد امروز: " + faNum(suggest) + " مرتبه" }) : null,
+      dhikr.variants ? el("div", { class: "actions", style: "margin-bottom:12px" }, Object.keys(dhikr.variants).map(function (key) {
+        var v = dhikr.variants[key];
+        return el("button", {
+          type: "button",
+          class: dhikr.variantKey === key ? "on" : "ghost",
+          text: v.label,
+          onclick: function () { setAdhkarVariant(dhikr.id, key); }
+        });
+      })) : null,
+      dhikr.arabic ? el("div", { class: "card" }, [
         el("p", { class: "script", text: dhikr.arabic }),
         dhikr.after ? el("div", { class: "short-phrase" }, [
-          el("p", { class: "small", text: "بعد از تمام شدن، بگویید:" }),
+          el("p", { class: "small", text: "بعد از تمام شدن، دست‌ها را بالا ببرید و بگویید:" }),
           el("p", { class: "script", text: dhikr.after })
         ]) : null
+      ]) : el("div", { class: "card" }, [
+        el("p", { class: "muted", text: "متن کامل یا صوت را از لینک زیر ببینید." })
       ]),
-      el("div", { class: "counter-card" + (done ? " full" : "") }, [
-        el("div", { class: "counter-num", text: faNum(count) }),
-        el("p", { class: "center", text: "از " + faNum(dhikr.target) + " · مانده " + faNum(dhikr.target - count) }),
-        el("button", {
-          type: "button",
-          id: "adhkar-" + dhikr.id,
-          class: "primary wide",
-          text: done ? "تمام شد" : "یکی شمردم",
-          onclick: function () { addAdhkarCount(dhikr, 1); }
-        }),
-        el("div", { class: "actions" }, [
-          el("button", { type: "button", class: "ghost", text: "یکی کم کن", onclick: function () { addAdhkarCount(dhikr, -1); } }),
-          el("button", { type: "button", class: "ghost", text: "از نو", onclick: async function () {
-            var ok = await ask("شمارنده صفر شود؟");
-            if (!ok) return;
-            var key = dhikr.scope === "month" ? monthKey(isoLocal()) : isoLocal();
-            if (state.counts[key]) {
-              delete state.counts[key][dhikr.id];
-              if (!Object.keys(state.counts[key]).length) delete state.counts[key];
-            }
-            save();
-            rerender();
-          } })
+      dhikr.link ? el("button", {
+        type: "button",
+        class: "ghost wide",
+        text: dhikr.linkLabel || "باز کردن لینک",
+        onclick: function () { openExternal(dhikr.link); }
+      }) : null,
+      dhikr.mode === "check"
+        ? el("div", { class: "counter-card" + (done ? " full" : "") }, [
+          el("p", { class: "center", text: done ? "امروز انجام شد" : "هنوز برای امروز تیک نخورده" }),
+          el("button", {
+            type: "button",
+            id: "adhkar-" + dhikr.id,
+            class: done ? "done wide" : "primary wide",
+            text: done ? "انجام شد · برداشتن تیک" : "انجام دادم",
+            onclick: function () { toggleAdhkarCheck(dhikr, today); }
+          })
         ])
-      ])
+        : el("div", { class: "counter-card" + (done ? " full" : "") }, [
+          el("div", { class: "counter-num", text: faNum(count) }),
+          el("p", { class: "center", text: "از " + faNum(target) + " · مانده " + faNum(Math.max(0, target - count)) }),
+          el("button", {
+            type: "button",
+            id: "adhkar-" + dhikr.id,
+            class: "primary wide",
+            text: done ? "تمام شد" : "یکی شمردم",
+            onclick: function () { addAdhkarCount(dhikr, 1, today); }
+          }),
+          el("div", { class: "actions" }, steps.map(function (n) {
+            return el("button", {
+              type: "button",
+              class: "ghost",
+              text: "+" + faNum(n),
+              onclick: function () { addAdhkarCount(dhikr, n, today); }
+            });
+          })),
+          el("div", { class: "actions" }, [
+            el("button", { type: "button", class: "ghost", text: "یکی کم کن", onclick: function () { addAdhkarCount(dhikr, -1, today); } }),
+            el("button", { type: "button", class: "ghost", text: "از نو", onclick: async function () {
+              var ok = await ask("شمارنده صفر شود؟");
+              if (!ok) return;
+              var key = adhkarStorageKey(dhikr, today);
+              if (state.counts[key]) {
+                delete state.counts[key][dhikr.id];
+                if (!Object.keys(state.counts[key]).length) delete state.counts[key];
+              }
+              save();
+              rerender();
+            } })
+          ])
+        ])
     ]);
   }
 

@@ -230,11 +230,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   padding: 8px 14px;
   font-weight: 600;
 }
-.chip-toggle.on, .segment button.on {
+.chip-toggle.on, .segment button.on, .actions button.on {
   background: linear-gradient(145deg, #b089cc, #9a7ab8);
   color: #fff;
   border-color: transparent;
 }
+.script { white-space: pre-wrap; }
 .segment { background: transparent; padding: 0; width: 100%; }
 .segment button { flex: 1; border-radius: 14px; }
 
