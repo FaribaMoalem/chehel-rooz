@@ -637,7 +637,7 @@
                 id: "adhkar-" + dhikr.id,
                 onclick: function () { addAdhkarCount(dhikr, 1, today); }
               }, [done ? "تمام شد" : "یکی شمردم"]),
-            el("button", { type: "button", class: "ghost", text: dhikr.arabic ? "متن" : "جزئیات", onclick: function () { go("#/adhkar/" + dhikr.id); } }),
+            el("button", { type: "button", class: "ghost", text: (dhikr.arabic || dhikr.source === "tehlil") ? "متن" : "جزئیات", onclick: function () { go("#/adhkar/" + dhikr.id); } }),
             dhikr.link ? el("button", {
               type: "button",
               class: "ghost",
@@ -728,6 +728,21 @@
     ]);
   }
 
+  function tehlilReader(dhikr) {
+    var data = window.TEHLIL;
+    if (!data || !data.sections || !data.sections.length) {
+      return el("div", { class: "card" }, [
+        el("p", { class: "muted", text: "متن آیات تهلیل پیدا نشد. از PDF استفاده کنید." })
+      ]);
+    }
+    return el("div", { class: "tehlil-list" }, data.sections.map(function (section) {
+      return el("article", { class: "card" }, [
+        el("p", { class: "small", text: faNum(section.n) + " · " + section.label }),
+        el("p", { class: "script", text: section.ar })
+      ]);
+    }));
+  }
+
   function viewAdhkar(id) {
     var today = isoLocal();
     var pack = monthAdhkar(today);
@@ -762,15 +777,23 @@
           onclick: function () { setAdhkarVariant(dhikr.id, key); }
         });
       })) : null,
-      dhikr.arabic ? el("div", { class: "card" }, [
-        el("p", { class: "script", text: dhikr.arabic }),
-        dhikr.after ? el("div", { class: "short-phrase" }, [
-          el("p", { class: "small", text: "بعد از تمام شدن، دست‌ها را بالا ببرید و بگویید:" }),
-          el("p", { class: "script", text: dhikr.after })
-        ]) : null
-      ]) : el("div", { class: "card" }, [
-        el("p", { class: "muted", text: "متن کامل یا صوت را از لینک زیر ببینید." })
-      ]),
+      dhikr.source === "tehlil" ? tehlilReader(dhikr) : (
+        dhikr.arabic ? el("div", { class: "card" }, [
+          el("p", { class: "script", text: dhikr.arabic }),
+          dhikr.after ? el("div", { class: "short-phrase" }, [
+            el("p", { class: "small", text: "بعد از تمام شدن، دست‌ها را بالا ببرید و بگویید:" }),
+            el("p", { class: "script", text: dhikr.after })
+          ]) : null
+        ]) : el("div", { class: "card" }, [
+          el("p", { class: "muted", text: "متن کامل یا صوت را از لینک زیر ببینید." })
+        ])
+      ),
+      dhikr.pdf ? el("button", {
+        type: "button",
+        class: "ghost wide",
+        text: "باز کردن PDF",
+        onclick: function () { openExternal(dhikr.pdf); }
+      }) : null,
       dhikr.link ? el("button", {
         type: "button",
         class: "ghost wide",

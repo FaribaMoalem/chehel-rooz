@@ -236,6 +236,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   border-color: transparent;
 }
 .script { white-space: pre-wrap; }
+.tehlil-list { display: grid; gap: 12px; margin: 12px 0 18px; }
+.tehlil-list .script { font-size: calc(1.55rem * var(--read-scale)); line-height: 2; }
 .segment { background: transparent; padding: 0; width: 100%; }
 .segment button { flex: 1; border-radius: 14px; }
 
