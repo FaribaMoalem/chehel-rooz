@@ -19,7 +19,7 @@
     { id: "shastqaf", title: "دعای شصت قاف", kind: "shastqaf" },
     { id: "weekday", title: "سورهٔ روز هفته", kind: "weekday" },
     { id: "ziqadah-sunday", title: "غسل و نماز یکشنبهٔ ذی‌القعده", kind: "salat" },
-    { id: "jawad-wednesday", title: "نماز امام جواد (ع)", kind: "salat" }
+    { id: "jawad-wednesday", title: "نماز هدیه به امام جواد (ع)", kind: "salat" }
   ];
   var FONT_STEPS = [1, 1.15, 1.3, 1.45, 1.6, 1.75];
 
@@ -588,7 +588,7 @@
       ]),
       !storageOk ? el("p", { class: "hint-btn", text: "این مرورگر تیک‌ها را نگه نمی‌دارد. برنامه را با Chrome یا Edge باز کنید." }) : null,
       !state.welcomed ? el("div", { class: "welcome" }, [
-        el("p", { text: "اینجا تقویم قمری و شمسی می‌بینید. زیارت عاشورا، دعای شصت قاف و سورهٔ هر روز هفته مانده‌اند. غسل و نماز یکشنبهٔ ذی‌القعده، و نماز امام جواد در چهارشنبه‌ها هم اضافه شده‌اند. اعمال ماه رجب هم با شمارنده و تیک هست." }),
+        el("p", { text: "اینجا تقویم قمری و شمسی می‌بینید. زیارت عاشورا، دعای شصت قاف و سورهٔ هر روز هفته مانده‌اند. غسل و نماز یکشنبهٔ ذی‌القعده، و نماز هدیه به امام جواد در چهارشنبه‌ها هم اضافه شده‌اند. اعمال ماه رجب هم با شمارنده و تیک هست." }),
         el("button", { type: "button", class: "primary wide", text: "باشه، شروع کنیم", onclick: function () { state.welcomed = true; save(); rerender(); } })
       ]) : null,
       el("div", {}, itemsFor(today).map(itemCard)),
@@ -679,14 +679,14 @@
     var h = hijriOf(today);
     var notes = [];
     if (!(h.hm === 11 && weekday === 0)) notes.push("غسل و نماز یکشنبهٔ ذی‌القعده فقط در یکشنبه‌های ماه ذی‌القعده می‌آید.");
-    if (weekday !== 3) notes.push("نماز امام جواد (ع) روز چهارشنبه می‌آید.");
+    if (weekday !== 3) notes.push("نماز هدیه به امام جواد (ع) روز چهارشنبه می‌آید.");
     if (!notes.length) return null;
     return el("div", { class: "block" }, [
       el("h2", { text: "نمازهای نوبتی" }),
       el("p", { class: "muted", text: notes.join(" ") }),
       el("div", { class: "actions" }, [
         el("button", { type: "button", class: "ghost", text: "متن نماز یکشنبهٔ ذی‌القعده", onclick: function () { go("#/read/ziqadah-sunday"); } }),
-        el("button", { type: "button", class: "ghost", text: "متن نماز امام جواد", onclick: function () { go("#/read/jawad-wednesday"); } })
+        el("button", { type: "button", class: "ghost", text: "متن نماز هدیه به امام جواد", onclick: function () { go("#/read/jawad-wednesday"); } })
       ])
     ]);
   }
@@ -1158,10 +1158,17 @@
         el("p", { class: "small", text: pack.duaFa })
       ]));
     } else {
-      kids.push(salatCounter("jawad-tawhid-1", "توحید رکعت اول", pack.tawhidTarget));
-      kids.push(salatCounter("jawad-tawhid-2", "توحید رکعت دوم", pack.tawhidTarget));
       kids.push(el("div", { class: "card" }, [
-        el("p", { class: "small", text: "دعای بعد از نماز" }),
+        el("p", { class: "small", text: "در رکوع و سجده، سه مرتبه:" }),
+        el("p", { class: "script", text: pack.salawat })
+      ]));
+      kids.push(el("div", { class: "card" }, [
+        el("p", { class: "small", text: "بعد از سلام · ۱۴۶ مرتبه" }),
+        el("p", { class: "script", text: pack.dhikr })
+      ]));
+      kids.push(salatCounter("jawad-gift-dhikr", "ذکر بعد از نماز", pack.dhikrTarget));
+      kids.push(el("div", { class: "card" }, [
+        el("p", { class: "small", text: "دعای هدیه بعد از نماز" }),
         el("p", { class: "script", text: pack.dua }),
         el("p", { class: "small", text: pack.duaFa })
       ]));
