@@ -286,7 +286,7 @@
     });
     items.forEach(function (item) {
       var builtin = BUILTINS.filter(function (b) { return b.id === item.id; })[0];
-      item.title = String(item.title || (builtin ? builtin.title : "بدون نام")).trim().slice(0, 80);
+      item.title = String((builtin ? builtin.title : item.title) || "بدون نام").trim().slice(0, 80);
       item.done = cleanDone(item.done);
       if (builtin) {
         item.builtin = true;
