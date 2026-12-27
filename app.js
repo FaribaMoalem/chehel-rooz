@@ -17,7 +17,9 @@
   var BUILTINS = [
     { id: "ashura", title: "زیارت عاشورا", kind: "ashura" },
     { id: "shastqaf", title: "دعای شصت قاف", kind: "shastqaf" },
-    { id: "weekday", title: "سورهٔ روز هفته", kind: "weekday" }
+    { id: "weekday", title: "سورهٔ روز هفته", kind: "weekday" },
+    { id: "ziqadah-sunday", title: "غسل و نماز یکشنبهٔ ذی‌القعده", kind: "salat" },
+    { id: "jawad-wednesday", title: "نماز امام جواد (ع)", kind: "salat" }
   ];
   var FONT_STEPS = [1, 1.15, 1.3, 1.45, 1.6, 1.75];
 
@@ -149,6 +151,26 @@
       return info.name + " · " + info.dayName;
     }
     return item.title;
+  }
+
+  function itemApplies(item, iso) {
+    iso = iso || isoLocal();
+    var weekday = parseISO(iso).getDay();
+    var h = hijriOf(iso);
+    if (item.id === "ziqadah-sunday") return h.hm === 11 && weekday === 0;
+    if (item.id === "jawad-wednesday") return weekday === 3;
+    return true;
+  }
+
+  function itemsFor(iso) {
+    return state.items.filter(function (item) { return itemApplies(item, iso); });
+  }
+
+  function salatPack(item) {
+    if (!window.SALAT) return null;
+    if (item.id === "ziqadah-sunday") return window.SALAT.ziqadah;
+    if (item.id === "jawad-wednesday") return window.SALAT.jawad;
+    return null;
   }
 
   function itemSurah(item, iso) {
@@ -355,11 +377,12 @@
   }
 
   function perfect(date) {
-    return state.items.length > 0 && state.items.every(function (item) { return item.done[date]; });
+    var due = itemsFor(date);
+    return due.length > 0 && due.every(function (item) { return item.done[date]; });
   }
 
   function dailyDoneCount(date) {
-    return state.items.filter(function (item) { return item.done[date]; }).length;
+    return itemsFor(date).filter(function (item) { return item.done[date]; }).length;
   }
 
   function greeting() {
@@ -372,7 +395,7 @@
   function accentClass(item) {
     if (item.id === "ashura") return "accent-maroon";
     if (item.kind === "weekday") return "accent-teal";
-    if (item.kind === "custom" || item.kind === "shastqaf") return "accent-brass";
+    if (item.kind === "custom" || item.kind === "shastqaf" || item.kind === "salat") return "accent-brass";
     return "accent-green";
   }
 
@@ -433,7 +456,7 @@
   }
 
   function markAll(date, value) {
-    state.items.forEach(function (item) {
+    itemsFor(date).forEach(function (item) {
       if (value) item.done[date] = true;
       else delete item.done[date];
     });
@@ -548,7 +571,7 @@
     var monthDates = currentMonthDates();
     var doneDays = monthDates.filter(perfect).length;
     var pct = monthDates.length ? (doneDays / monthDates.length) * 100 : 0;
-    var pending = state.items.filter(function (item) { return !item.done[today]; });
+    var pending = itemsFor(today).filter(function (item) { return !item.done[today]; });
 
     return el("section", {}, [
       el("div", { class: "hero" }, [
@@ -565,10 +588,11 @@
       ]),
       !storageOk ? el("p", { class: "hint-btn", text: "این مرورگر تیک‌ها را نگه نمی‌دارد. برنامه را با Chrome یا Edge باز کنید." }) : null,
       !state.welcomed ? el("div", { class: "welcome" }, [
-        el("p", { text: "اینجا تقویم قمری و شمسی می‌بینید. زیارت عاشورا، دعای شصت قاف و سورهٔ هر روز هفته مانده‌اند. اعمال ماه رجب هم با شمارنده و تیک اضافه شده‌اند. سورهٔ ملک و یس فقط در نوبت هفتگی‌شان می‌آیند." }),
+        el("p", { text: "اینجا تقویم قمری و شمسی می‌بینید. زیارت عاشورا، دعای شصت قاف و سورهٔ هر روز هفته مانده‌اند. غسل و نماز یکشنبهٔ ذی‌القعده، و نماز امام جواد در چهارشنبه‌ها هم اضافه شده‌اند. اعمال ماه رجب هم با شمارنده و تیک هست." }),
         el("button", { type: "button", class: "primary wide", text: "باشه، شروع کنیم", onclick: function () { state.welcomed = true; save(); rerender(); } })
       ]) : null,
-      el("div", {}, state.items.map(itemCard)),
+      el("div", {}, itemsFor(today).map(itemCard)),
+      occasionalHint(today),
       pack ? adhkarHomeBlock(pack, today) : el("div", { class: "block" }, [
         el("h2", { text: "اذکار این ماه" }),
         el("p", { class: "muted", text: "الان ماه " + HIJRI_MONTHS[h.hm - 1] + " است. اذکار ویژهٔ رجب وقتی ماه رجب باشد اینجا می‌آید." })
@@ -650,11 +674,30 @@
     ]);
   }
 
+  function occasionalHint(today) {
+    var weekday = parseISO(today).getDay();
+    var h = hijriOf(today);
+    var notes = [];
+    if (!(h.hm === 11 && weekday === 0)) notes.push("غسل و نماز یکشنبهٔ ذی‌القعده فقط در یکشنبه‌های ماه ذی‌القعده می‌آید.");
+    if (weekday !== 3) notes.push("نماز امام جواد (ع) روز چهارشنبه می‌آید.");
+    if (!notes.length) return null;
+    return el("div", { class: "block" }, [
+      el("h2", { text: "نمازهای نوبتی" }),
+      el("p", { class: "muted", text: notes.join(" ") }),
+      el("div", { class: "actions" }, [
+        el("button", { type: "button", class: "ghost", text: "متن نماز یکشنبهٔ ذی‌القعده", onclick: function () { go("#/read/ziqadah-sunday"); } }),
+        el("button", { type: "button", class: "ghost", text: "متن نماز امام جواد", onclick: function () { go("#/read/jawad-wednesday"); } })
+      ])
+    ]);
+  }
+
   function itemCard(item) {
     var today = isoLocal();
     var on = !!item.done[today];
     var status = on ? "امروز خوانده شد" : "برای امروز مانده";
     if (item.kind === "weekday") status = (on ? "امروز خوانده شد · " : "امروز: ") + weekdayInfo(today).name;
+    if (item.id === "ziqadah-sunday") status = on ? "امروز انجام شد" : "امروز یکشنبهٔ ذی‌القعده است";
+    if (item.id === "jawad-wednesday") status = on ? "امروز خوانده شد" : "امروز چهارشنبه است";
     return el("article", { class: "card " + accentClass(item) }, [
       el("div", { class: "card-head" }, [
         el("h2", { class: "card-title", text: itemTitle(item, today) }),
@@ -674,6 +717,7 @@
 
   function todayButton(item) {
     var today = isoLocal();
+    if (!itemApplies(item, today)) return null;
     var on = !!item.done[today];
     return el("button", {
       type: "button",
@@ -694,6 +738,7 @@
     if (isQuranLike(item)) body = quranView(item);
     else if (item.kind === "ashura") body = ashuraView();
     else if (item.kind === "shastqaf") body = shastqafView();
+    else if (item.kind === "salat") body = salatView(item);
     else body = customView(item);
     var today = isoLocal();
     return el("section", {}, [
@@ -724,6 +769,7 @@
       ]),
       el("h1", { class: "page-title", text: itemTitle(item, today) }),
       item.kind === "weekday" ? el("p", { class: "muted", text: "شنبه فتح · یکشنبه یس · دوشنبه واقعه · سه‌شنبه الرحمن · چهارشنبه جن · پنجشنبه ملک · جمعه سجده" }) : null,
+      item.kind === "salat" && !itemApplies(item, today) ? el("p", { class: "muted", text: "امروز نوبت این نماز نیست؛ متن را می‌توانید از همین‌جا بخوانید." }) : null,
       body
     ]);
   }
@@ -1014,6 +1060,115 @@
     rerender();
   }
 
+  function getSalatCount(id, iso) {
+    iso = iso || isoLocal();
+    var bag = state.counts[iso] || {};
+    return bag[id] || 0;
+  }
+
+  function addSalatCount(id, delta, target, iso) {
+    iso = iso || isoLocal();
+    var current = getSalatCount(id, iso);
+    if (delta > 0 && current >= target) {
+      toast("شمارش تمام شده است.");
+      return;
+    }
+    var next = Math.max(0, Math.min(target, current + delta));
+    if (!state.counts[iso]) state.counts[iso] = {};
+    if (next === 0) delete state.counts[iso][id];
+    else state.counts[iso][id] = next;
+    if (!Object.keys(state.counts[iso]).length) delete state.counts[iso];
+    save();
+    if (navigator.vibrate) navigator.vibrate(10);
+    if (delta > 0 && next === target) toast("تمام شد. خدا قبول کند.");
+    focusId = "salat-" + id;
+    rerender();
+  }
+
+  function surahBlock(title, lines) {
+    return el("div", { class: "card" }, [
+      el("h3", { class: "card-title", text: title }),
+      el("p", { class: "script", text: (lines || []).join("\n") })
+    ]);
+  }
+
+  function salatCounter(id, title, target) {
+    var count = getSalatCount(id);
+    var done = count >= target;
+    return el("div", { class: "counter-card" + (done ? " full" : "") }, [
+      el("p", { class: "center", text: title }),
+      el("div", { class: "counter-num", text: faNum(count) }),
+      el("p", { class: "center", text: "از " + faNum(target) + " · مانده " + faNum(Math.max(0, target - count)) }),
+      el("button", {
+        type: "button",
+        id: "salat-" + id,
+        class: "primary wide",
+        text: done ? "تمام شد" : "یکی شمردم",
+        onclick: function () { addSalatCount(id, 1, target); }
+      }),
+      el("div", { class: "actions" }, [
+        el("button", { type: "button", class: "ghost", text: "+۱۰", onclick: function () { addSalatCount(id, 10, target); } }),
+        el("button", { type: "button", class: "ghost", text: "یکی کم کن", onclick: function () { addSalatCount(id, -1, target); } }),
+        el("button", { type: "button", class: "ghost", text: "از نو", onclick: async function () {
+          var ok = await ask("شمارنده صفر شود؟");
+          if (!ok) return;
+          var iso = isoLocal();
+          if (state.counts[iso]) {
+            delete state.counts[iso][id];
+            if (!Object.keys(state.counts[iso]).length) delete state.counts[iso];
+          }
+          save();
+          rerender();
+        } })
+      ])
+    ]);
+  }
+
+  function salatView(item) {
+    var pack = salatPack(item);
+    var data = window.SALAT;
+    if (!pack || !data) return el("p", { text: "متن این نماز پیدا نشد." });
+    var kids = [
+      el("p", { class: "muted", text: pack.when }),
+      el("p", { class: "small", text: pack.note }),
+      el("div", { class: "block" }, [
+        el("h2", { text: "روش انجام" }),
+        el("ol", { class: "salat-steps" }, pack.steps.map(function (step) {
+          return el("li", { text: step });
+        }))
+      ]),
+      surahBlock("سورهٔ حمد", data.hamd),
+      surahBlock("سورهٔ توحید", data.tawhid)
+    ];
+    if (item.id === "ziqadah-sunday") {
+      kids.push(surahBlock("سورهٔ فلق", data.falaq));
+      kids.push(surahBlock("سورهٔ ناس", data.nas));
+      kids.push(el("div", { class: "card" }, [
+        el("p", { class: "small", text: "استغفار · هفتاد مرتبه" }),
+        el("p", { class: "script", text: pack.istighfar })
+      ]));
+      kids.push(salatCounter("ziqadah-istighfar", "استغفار", pack.istighfarTarget));
+      kids.push(el("div", { class: "card" }, [
+        el("p", { class: "small", text: "بعد از استغفار، یک مرتبه:" }),
+        el("p", { class: "script", text: pack.closeDhikr })
+      ]));
+      kids.push(el("div", { class: "card" }, [
+        el("p", { class: "small", text: "دعای پایانی" }),
+        el("p", { class: "script", text: pack.dua }),
+        el("p", { class: "small", text: pack.duaFa })
+      ]));
+    } else {
+      kids.push(salatCounter("jawad-tawhid-1", "توحید رکعت اول", pack.tawhidTarget));
+      kids.push(salatCounter("jawad-tawhid-2", "توحید رکعت دوم", pack.tawhidTarget));
+      kids.push(el("div", { class: "card" }, [
+        el("p", { class: "small", text: "دعای بعد از نماز" }),
+        el("p", { class: "script", text: pack.dua }),
+        el("p", { class: "small", text: pack.duaFa })
+      ]));
+    }
+    return el("div", {}, kids);
+  }
+
   function customView(item) {
     if (!item.text) {
       return el("div", { class: "block" }, [
@@ -1052,7 +1207,7 @@
         el("h2", { text: formatHijri(selected, true) }),
         el("p", { class: "small", text: "شمسی: " + formatJalali(selected, false) }),
         selected > today ? el("p", { class: "small", text: "این روز هنوز نرسیده." }) : null,
-        el("div", { class: "chips" }, state.items.map(function (item) {
+        el("div", { class: "chips" }, itemsFor(selected).map(function (item) {
           var on = !!item.done[selected];
           return el("button", {
             type: "button",
@@ -1081,7 +1236,7 @@
 
   function dayCell(date, today, selected) {
     var doneCount = dailyDoneCount(date);
-    var total = state.items.length;
+    var total = itemsFor(date).length;
     var h = hijriOf(date);
     var cls = "cell";
     if (total && doneCount === total) cls += " all";
@@ -1232,7 +1387,7 @@
     if (!passed) return;
     var today = isoLocal(now);
     if (state.lastNotified === today) return;
-    var pending = state.items.filter(function (item) { return !item.done[today]; });
+    var pending = itemsFor(today).filter(function (item) { return !item.done[today]; });
     if (!pending.length) return;
     state.lastNotified = today;
     save();
@@ -1479,7 +1634,7 @@
 
   function updateTitle() {
     var today = isoLocal();
-    var left = state.items.filter(function (item) { return !item.done[today]; }).length;
+    var left = itemsFor(today).filter(function (item) { return !item.done[today]; }).length;
     document.title = left ? formatHijri(today, false) + " — مانده " + faNum(left) : formatHijri(today, false) + " تمام شد";
   }
 

@@ -238,6 +238,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .script { white-space: pre-wrap; }
 .tehlil-list { display: grid; gap: 12px; margin: 12px 0 18px; }
 .tehlil-list .script { font-size: calc(1.55rem * var(--read-scale)); line-height: 2; }
+.salat-steps { margin: 8px 0 0; padding-inline-start: 1.3rem; line-height: 1.9; }
+.salat-steps li { margin: 0 0 8px; }
 .segment { background: transparent; padding: 0; width: 100%; }
 .segment button { flex: 1; border-radius: 14px; }
 
