@@ -20,7 +20,10 @@
     { id: "weekday", title: "سورهٔ روز هفته", kind: "weekday" },
     { id: "ziqadah-sunday", title: "غسل و نماز یکشنبهٔ ذی‌القعده", kind: "salat" },
     { id: "jawad-wednesday", title: "نماز هدیه به امام جواد (ع)", kind: "salat" },
-    { id: "istikhara", title: "نماز استخاره", kind: "salat" }
+    { id: "istikhara", title: "نماز استخاره", kind: "salat" },
+    { id: "parents-thursday", title: "نماز والدین", kind: "salat" },
+    { id: "bahjat-thursday", title: "نماز حاجت پنجشنبه آیت‌الله بهجت", kind: "salat" },
+    { id: "friday-between", title: "نماز بین نماز ظهر و عصر جمعه", kind: "salat" }
   ];
   var FONT_STEPS = [1, 1.15, 1.3, 1.45, 1.6, 1.75];
 
@@ -161,6 +164,8 @@
     if (item.id === "ziqadah-sunday") return h.hm === 11 && weekday === 0;
     if (item.id === "jawad-wednesday") return weekday === 3;
     if (item.id === "istikhara") return false;
+    if (item.id === "parents-thursday" || item.id === "bahjat-thursday") return weekday === 4;
+    if (item.id === "friday-between") return weekday === 5;
     return true;
   }
 
@@ -173,6 +178,9 @@
     if (item.id === "ziqadah-sunday") return window.SALAT.ziqadah;
     if (item.id === "jawad-wednesday") return window.SALAT.jawad;
     if (item.id === "istikhara") return window.SALAT.istikhara;
+    if (item.id === "parents-thursday") return window.SALAT.parents;
+    if (item.id === "bahjat-thursday") return window.SALAT.bahjat;
+    if (item.id === "friday-between") return window.SALAT.friday;
     return null;
   }
 
@@ -591,7 +599,7 @@
       ]),
       !storageOk ? el("p", { class: "hint-btn", text: "این مرورگر تیک‌ها را نگه نمی‌دارد. برنامه را با Chrome یا Edge باز کنید." }) : null,
       !state.welcomed ? el("div", { class: "welcome" }, [
-        el("p", { text: "اینجا تقویم قمری و شمسی می‌بینید. زیارت عاشورا، دعای شصت قاف و سورهٔ هر روز هفته مانده‌اند. غسل و نماز یکشنبهٔ ذی‌القعده، نماز هدیه به امام جواد در چهارشنبه‌ها، و نماز استخاره هم اضافه شده‌اند. اعمال ماه رجب هم با شمارنده و تیک هست." }),
+        el("p", { text: "اینجا تقویم قمری و شمسی می‌بینید. زیارت عاشورا، دعای شصت قاف و سورهٔ هر روز هفته مانده‌اند. نمازهای نوبتی، نماز استخاره، نماز والدین، نماز حاجت پنجشنبه و نماز جمعه هم اضافه شده‌اند. اعمال ماه رجب هم با شمارنده و تیک هست." }),
         el("button", { type: "button", class: "primary wide", text: "باشه، شروع کنیم", onclick: function () { state.welcomed = true; save(); rerender(); } })
       ]) : null,
       el("div", {}, itemsFor(today).map(itemCard)),
@@ -697,13 +705,17 @@
     var notes = [];
     if (!(h.hm === 11 && weekday === 0)) notes.push("غسل و نماز یکشنبهٔ ذی‌القعده فقط در یکشنبه‌های ماه ذی‌القعده می‌آید.");
     if (weekday !== 3) notes.push("نماز هدیه به امام جواد (ع) روز چهارشنبه می‌آید.");
-    if (!notes.length) return null;
+    if (weekday !== 4) notes.push("نماز والدین و نماز حاجت پنجشنبه روز پنجشنبه می‌آیند.");
+    if (weekday !== 5) notes.push("نماز بین ظهر و عصر جمعه روز جمعه می‌آید.");
     return el("div", { class: "block" }, [
       el("h2", { text: "نمازهای نوبتی" }),
-      el("p", { class: "muted", text: notes.join(" ") }),
+      notes.length ? el("p", { class: "muted", text: notes.join(" ") }) : null,
       el("div", { class: "actions" }, [
         el("button", { type: "button", class: "ghost", text: "متن نماز یکشنبهٔ ذی‌القعده", onclick: function () { go("#/read/ziqadah-sunday"); } }),
-        el("button", { type: "button", class: "ghost", text: "متن نماز هدیه به امام جواد", onclick: function () { go("#/read/jawad-wednesday"); } })
+        el("button", { type: "button", class: "ghost", text: "متن نماز هدیه به امام جواد", onclick: function () { go("#/read/jawad-wednesday"); } }),
+        el("button", { type: "button", class: "ghost", text: "متن نماز والدین", onclick: function () { go("#/read/parents-thursday"); } }),
+        el("button", { type: "button", class: "ghost", text: "متن نماز حاجت پنجشنبه", onclick: function () { go("#/read/bahjat-thursday"); } }),
+        el("button", { type: "button", class: "ghost", text: "متن نماز جمعه", onclick: function () { go("#/read/friday-between"); } })
       ])
     ]);
   }
@@ -715,6 +727,9 @@
     if (item.kind === "weekday") status = (on ? "امروز خوانده شد · " : "امروز: ") + weekdayInfo(today).name;
     if (item.id === "ziqadah-sunday") status = on ? "امروز انجام شد" : "امروز یکشنبهٔ ذی‌القعده است";
     if (item.id === "jawad-wednesday") status = on ? "امروز خوانده شد" : "امروز چهارشنبه است";
+    if (item.id === "parents-thursday") status = on ? "امروز خوانده شد" : "امشب شب جمعه است";
+    if (item.id === "bahjat-thursday") status = on ? "امروز خوانده شد" : "امروز پنجشنبه است";
+    if (item.id === "friday-between") status = on ? "امروز خوانده شد" : "امروز جمعه است";
     return el("article", { class: "card " + accentClass(item) }, [
       el("div", { class: "card-head" }, [
         el("h2", { class: "card-title", text: itemTitle(item, today) }),
@@ -1188,7 +1203,45 @@
       ]));
       return el("div", {}, kids);
     }
+    if (item.id === "parents-thursday") {
+      (pack.verses || []).forEach(function (verse, index) {
+        if (index === 1) kids.push(surahBlock("رکعت دوم · سورهٔ حمد", data.hamd));
+        kids.push(el("div", { class: "card" }, [
+          el("p", { class: "small", text: verse.label }),
+          el("p", { class: "script", text: verse.text }),
+          el("p", { class: "small", text: verse.fa })
+        ]));
+        kids.push(salatCounter(verse.id, verse.label, verse.target));
+      });
+      return el("div", {}, kids);
+    }
     kids.push(surahBlock("سورهٔ توحید", data.tawhid));
+    if (item.id === "bahjat-thursday") {
+      kids.push(el("div", { class: "card" }, [
+        el("p", { class: "small", text: "صلوات بعد از نماز · ۵۱ مرتبه" }),
+        el("p", { class: "script", text: pack.salawat })
+      ]));
+      kids.push(el("div", { class: "card" }, [
+        el("p", { class: "small", text: "در سجده · ۱۰۰ مرتبه" }),
+        el("p", { class: "script", text: pack.yaAllah })
+      ]));
+      (pack.counters || []).forEach(function (counter) {
+        kids.push(salatCounter(counter.id, counter.title, counter.target));
+      });
+      return el("div", {}, kids);
+    }
+    if (item.id === "friday-between") {
+      (pack.counters || []).forEach(function (counter) {
+        kids.push(salatCounter(counter.id, counter.title, counter.target));
+      });
+      kids.push(el("div", { class: "card" }, [
+        el("p", { class: "small", text: "دعای بعد از نماز" }),
+        el("p", { class: "script", text: pack.dua }),
+        el("p", { class: "small", text: pack.duaFa }),
+        el("p", { class: "small", text: pack.duaNote })
+      ]));
+      return el("div", {}, kids);
+    }
     if (item.id === "ziqadah-sunday") {
       kids.push(surahBlock("سورهٔ فلق", data.falaq));
       kids.push(surahBlock("سورهٔ ناس", data.nas));
