@@ -19,7 +19,8 @@
     { id: "shastqaf", title: "دعای شصت قاف", kind: "shastqaf" },
     { id: "weekday", title: "سورهٔ روز هفته", kind: "weekday" },
     { id: "ziqadah-sunday", title: "غسل و نماز یکشنبهٔ ذی‌القعده", kind: "salat" },
-    { id: "jawad-wednesday", title: "نماز هدیه به امام جواد (ع)", kind: "salat" }
+    { id: "jawad-wednesday", title: "نماز هدیه به امام جواد (ع)", kind: "salat" },
+    { id: "istikhara", title: "نماز استخاره", kind: "salat" }
   ];
   var FONT_STEPS = [1, 1.15, 1.3, 1.45, 1.6, 1.75];
 
@@ -159,6 +160,7 @@
     var h = hijriOf(iso);
     if (item.id === "ziqadah-sunday") return h.hm === 11 && weekday === 0;
     if (item.id === "jawad-wednesday") return weekday === 3;
+    if (item.id === "istikhara") return false;
     return true;
   }
 
@@ -170,6 +172,7 @@
     if (!window.SALAT) return null;
     if (item.id === "ziqadah-sunday") return window.SALAT.ziqadah;
     if (item.id === "jawad-wednesday") return window.SALAT.jawad;
+    if (item.id === "istikhara") return window.SALAT.istikhara;
     return null;
   }
 
@@ -588,10 +591,11 @@
       ]),
       !storageOk ? el("p", { class: "hint-btn", text: "این مرورگر تیک‌ها را نگه نمی‌دارد. برنامه را با Chrome یا Edge باز کنید." }) : null,
       !state.welcomed ? el("div", { class: "welcome" }, [
-        el("p", { text: "اینجا تقویم قمری و شمسی می‌بینید. زیارت عاشورا، دعای شصت قاف و سورهٔ هر روز هفته مانده‌اند. غسل و نماز یکشنبهٔ ذی‌القعده، و نماز هدیه به امام جواد در چهارشنبه‌ها هم اضافه شده‌اند. اعمال ماه رجب هم با شمارنده و تیک هست." }),
+        el("p", { text: "اینجا تقویم قمری و شمسی می‌بینید. زیارت عاشورا، دعای شصت قاف و سورهٔ هر روز هفته مانده‌اند. غسل و نماز یکشنبهٔ ذی‌القعده، نماز هدیه به امام جواد در چهارشنبه‌ها، و نماز استخاره هم اضافه شده‌اند. اعمال ماه رجب هم با شمارنده و تیک هست." }),
         el("button", { type: "button", class: "primary wide", text: "باشه، شروع کنیم", onclick: function () { state.welcomed = true; save(); rerender(); } })
       ]) : null,
       el("div", {}, itemsFor(today).map(itemCard)),
+      istikharaCard(),
       occasionalHint(today),
       pack ? adhkarHomeBlock(pack, today) : el("div", { class: "block" }, [
         el("h2", { text: "اذکار این ماه" }),
@@ -671,6 +675,19 @@
           ])
         ]);
       }))
+    ]);
+  }
+
+  function istikharaCard() {
+    return el("article", { class: "card accent-brass" }, [
+      el("div", { class: "card-head" }, [
+        el("h2", { class: "card-title", text: "نماز استخاره" })
+      ]),
+      el("p", { class: "status", text: "هر وقت برای کاری خواستید" }),
+      el("p", { class: "small", text: "دو رکعت: رکعت اول حمد و الرحمن، رکعت دوم حمد و حشر." }),
+      el("div", { class: "actions" }, [
+        el("button", { type: "button", class: "primary", text: "خواندن", onclick: function () { go("#/read/istikhara"); } })
+      ])
     ]);
   }
 
@@ -769,7 +786,8 @@
       ]),
       el("h1", { class: "page-title", text: itemTitle(item, today) }),
       item.kind === "weekday" ? el("p", { class: "muted", text: "شنبه فتح · یکشنبه یس · دوشنبه واقعه · سه‌شنبه الرحمن · چهارشنبه جن · پنجشنبه ملک · جمعه سجده" }) : null,
-      item.kind === "salat" && !itemApplies(item, today) ? el("p", { class: "muted", text: "امروز نوبت این نماز نیست؛ متن را می‌توانید از همین‌جا بخوانید." }) : null,
+      item.id === "istikhara" ? el("p", { class: "muted", text: "این نماز مال روز خاصی نیست؛ هر وقت لازم شد بخوانید." }) : null,
+      item.kind === "salat" && item.id !== "istikhara" && !itemApplies(item, today) ? el("p", { class: "muted", text: "امروز نوبت این نماز نیست؛ متن را می‌توانید از همین‌جا بخوانید." }) : null,
       body
     ]);
   }
@@ -1092,6 +1110,20 @@
     ]);
   }
 
+  function quranSurahBlock(title, surah) {
+    var data = window.QURAN && window.QURAN[String(surah)];
+    if (!data) return el("p", { text: "متن " + title + " پیدا نشد." });
+    return el("div", { class: "block" }, [
+      el("h3", { class: "card-title", text: title }),
+      el("p", { class: "muted center", text: data.arabicName + " · " + faNum(data.ayahs.length) + " آیه" })
+    ].concat(data.ayahs.map(function (ayah) {
+      return el("div", { class: "ayah" }, [
+        el("span", { class: "ayah-num", text: faNum(ayah.n) }),
+        el("p", { class: "script", text: ayah.ar })
+      ]);
+    })));
+  }
+
   function salatCounter(id, title, target) {
     var count = getSalatCount(id);
     var done = count >= target;
@@ -1137,9 +1169,26 @@
           return el("li", { text: step });
         }))
       ]),
-      surahBlock("سورهٔ حمد", data.hamd),
-      surahBlock("سورهٔ توحید", data.tawhid)
+      surahBlock("سورهٔ حمد", data.hamd)
     ];
+    if (item.id === "istikhara") {
+      kids.push(quranSurahBlock("رکعت اول · سورهٔ الرحمن", 55));
+      kids.push(surahBlock("رکعت دوم · سورهٔ حمد", data.hamd));
+      kids.push(quranSurahBlock("رکعت دوم · سورهٔ حشر", 59));
+      kids.push(el("div", { class: "card" }, [
+        el("p", { class: "small", text: "بعد از سلام · ۱۰۱ مرتبه" }),
+        el("p", { class: "script", text: pack.dhikr }),
+        el("p", { class: "small", text: pack.dhikrFa })
+      ]));
+      kids.push(salatCounter("istikhara-dhikr", "ذکر استخاره", pack.dhikrTarget));
+      kids.push(el("div", { class: "card" }, [
+        el("p", { class: "small", text: "دعای استخاره" }),
+        el("p", { class: "script", text: pack.dua }),
+        el("p", { class: "small", text: pack.duaFa })
+      ]));
+      return el("div", {}, kids);
+    }
+    kids.push(surahBlock("سورهٔ توحید", data.tawhid));
     if (item.id === "ziqadah-sunday") {
       kids.push(surahBlock("سورهٔ فلق", data.falaq));
       kids.push(surahBlock("سورهٔ ناس", data.nas));
