@@ -23,6 +23,7 @@
     { id: "istikhara", title: "نماز استخاره", kind: "salat" },
     { id: "parents-thursday", title: "نماز والدین", kind: "salat" },
     { id: "bahjat-thursday", title: "نماز حاجت پنجشنبه آیت‌الله بهجت", kind: "salat" },
+    { id: "jafar-friday", title: "نماز جعفر طیار", kind: "salat" },
     { id: "friday-between", title: "نماز بین نماز ظهر و عصر جمعه", kind: "salat" }
   ];
   var FONT_STEPS = [1, 1.15, 1.3, 1.45, 1.6, 1.75];
@@ -165,7 +166,7 @@
     if (item.id === "jawad-wednesday") return weekday === 3;
     if (item.id === "istikhara") return false;
     if (item.id === "parents-thursday" || item.id === "bahjat-thursday") return weekday === 4;
-    if (item.id === "friday-between") return weekday === 5;
+    if (item.id === "jafar-friday" || item.id === "friday-between") return weekday === 5;
     return true;
   }
 
@@ -180,6 +181,7 @@
     if (item.id === "istikhara") return window.SALAT.istikhara;
     if (item.id === "parents-thursday") return window.SALAT.parents;
     if (item.id === "bahjat-thursday") return window.SALAT.bahjat;
+    if (item.id === "jafar-friday") return window.SALAT.jafar;
     if (item.id === "friday-between") return window.SALAT.friday;
     return null;
   }
@@ -211,6 +213,23 @@
     var h = hijriOf(iso || isoLocal());
     var pack = window.ADHKAR && window.ADHKAR.months && window.ADHKAR.months[h.hm];
     return pack || null;
+  }
+
+  function fridayPack() {
+    return window.FRIDAY || null;
+  }
+
+  function findDhikr(id, iso) {
+    var packs = [];
+    var month = monthAdhkar(iso);
+    if (month) packs.push(month);
+    var friday = fridayPack();
+    if (friday) packs.push(friday);
+    for (var i = 0; i < packs.length; i++) {
+      var raw = packs[i].items.filter(function (item) { return item.id === id; })[0];
+      if (raw) return raw;
+    }
+    return null;
   }
 
   function isLastHijriDay(iso) {
@@ -599,12 +618,13 @@
       ]),
       !storageOk ? el("p", { class: "hint-btn", text: "این مرورگر تیک‌ها را نگه نمی‌دارد. برنامه را با Chrome یا Edge باز کنید." }) : null,
       !state.welcomed ? el("div", { class: "welcome" }, [
-        el("p", { text: "اینجا تقویم قمری و شمسی می‌بینید. زیارت عاشورا، دعای شصت قاف و سورهٔ هر روز هفته مانده‌اند. نمازهای نوبتی، نماز استخاره، نماز والدین، نماز حاجت پنجشنبه و نماز جمعه هم اضافه شده‌اند. اعمال ماه رجب هم با شمارنده و تیک هست." }),
+        el("p", { text: "اینجا تقویم قمری و شمسی می‌بینید. زیارت عاشورا، دعای شصت قاف و سورهٔ هر روز هفته مانده‌اند. نمازهای نوبتی، نماز استخاره، نماز والدین، نماز حاجت پنجشنبه و اعمال روز جمعه هم اضافه شده‌اند. اعمال ماه رجب هم با شمارنده و تیک هست." }),
         el("button", { type: "button", class: "primary wide", text: "باشه، شروع کنیم", onclick: function () { state.welcomed = true; save(); rerender(); } })
       ]) : null,
       el("div", {}, itemsFor(today).map(itemCard)),
       istikharaCard(),
       occasionalHint(today),
+      fridayHomeBlock(today),
       pack ? adhkarHomeBlock(pack, today) : el("div", { class: "block" }, [
         el("h2", { text: "اذکار این ماه" }),
         el("p", { class: "muted", text: "الان ماه " + HIJRI_MONTHS[h.hm - 1] + " است. اذکار ویژهٔ رجب وقتی ماه رجب باشد اینجا می‌آید." })
@@ -706,7 +726,7 @@
     if (!(h.hm === 11 && weekday === 0)) notes.push("غسل و نماز یکشنبهٔ ذی‌القعده فقط در یکشنبه‌های ماه ذی‌القعده می‌آید.");
     if (weekday !== 3) notes.push("نماز هدیه به امام جواد (ع) روز چهارشنبه می‌آید.");
     if (weekday !== 4) notes.push("نماز والدین و نماز حاجت پنجشنبه روز پنجشنبه می‌آیند.");
-    if (weekday !== 5) notes.push("نماز بین ظهر و عصر جمعه روز جمعه می‌آید.");
+    if (weekday !== 5) notes.push("نماز جعفر طیار، نماز بین ظهر و عصر جمعه و بقیهٔ اعمال جمعه روز جمعه می‌آیند.");
     return el("div", { class: "block" }, [
       el("h2", { text: "نمازهای نوبتی" }),
       notes.length ? el("p", { class: "muted", text: notes.join(" ") }) : null,
@@ -715,8 +735,66 @@
         el("button", { type: "button", class: "ghost", text: "متن نماز هدیه به امام جواد", onclick: function () { go("#/read/jawad-wednesday"); } }),
         el("button", { type: "button", class: "ghost", text: "متن نماز والدین", onclick: function () { go("#/read/parents-thursday"); } }),
         el("button", { type: "button", class: "ghost", text: "متن نماز حاجت پنجشنبه", onclick: function () { go("#/read/bahjat-thursday"); } }),
+        el("button", { type: "button", class: "ghost", text: "متن نماز جعفر طیار", onclick: function () { go("#/read/jafar-friday"); } }),
         el("button", { type: "button", class: "ghost", text: "متن نماز جمعه", onclick: function () { go("#/read/friday-between"); } })
       ])
+    ]);
+  }
+
+  function fridayHomeBlock(today) {
+    var pack = fridayPack();
+    if (!pack) return null;
+    var friday = parseISO(today).getDay() === 5;
+    return el("div", { class: "block" }, [
+      el("h2", { text: "اعمال مخصوص روز جمعه" }),
+      el("p", { class: "muted", text: friday ? pack.note : "این اعمال مال روز جمعه است. امروز می‌توانید متن را بخوانید؛ تیک و شمارنده روز جمعه می‌آید." }),
+      el("div", {}, pack.items.map(function (raw) {
+        if (raw.mode === "link") {
+          return el("article", { class: "card accent-brass" }, [
+            el("div", { class: "card-head" }, [
+              el("h3", { class: "card-title", text: raw.title })
+            ]),
+            el("p", { class: "small", text: raw.hint }),
+            el("div", { class: "actions" }, [
+              el("button", { type: "button", class: "ghost", text: "خواندن", onclick: function () { go(raw.href); } })
+            ])
+          ]);
+        }
+        var dhikr = resolveDhikr(raw);
+        var count = getAdhkarCount(dhikr, today);
+        var target = dhikrTarget(dhikr);
+        var done = friday && count >= target;
+        var status = !friday
+          ? "روز جمعه"
+          : (dhikr.mode === "check" ? (done ? "امروز انجام شد" : "برای امروز مانده") : (faNum(count) + " از " + faNum(target)));
+        return el("article", { class: "card accent-brass" }, [
+          el("div", { class: "card-head" }, [
+            el("h3", { class: "card-title", text: dhikr.title }),
+            el("span", { class: "card-count", text: !friday ? "—" : (dhikr.mode === "check" ? (done ? "✓" : "—") : (faNum(count) + " / " + faNum(target))) })
+          ]),
+          el("p", { class: "status", text: status }),
+          el("p", { class: "small", text: dhikr.hint }),
+          el("div", { class: "actions" }, [
+            friday && dhikr.mode === "check"
+              ? el("button", {
+                type: "button",
+                class: done ? "done" : "primary",
+                id: "adhkar-" + dhikr.id,
+                onclick: function () { toggleAdhkarCheck(dhikr, today); }
+              }, [done ? "انجام شد" : "انجام دادم"])
+              : null,
+            friday && dhikr.mode !== "check"
+              ? el("button", {
+                type: "button",
+                class: done ? "done" : "primary",
+                id: "adhkar-" + dhikr.id,
+                onclick: function () { addAdhkarCount(dhikr, 1, today); }
+              }, [done ? "تمام شد" : "یکی شمردم"])
+              : null,
+            el("button", { type: "button", class: "ghost", text: "متن", onclick: function () { go("#/adhkar/" + dhikr.id); } })
+          ])
+        ]);
+      }))
     ]);
   }
 
@@ -729,7 +807,7 @@
     if (item.id === "jawad-wednesday") status = on ? "امروز خوانده شد" : "امروز چهارشنبه است";
     if (item.id === "parents-thursday") status = on ? "امروز خوانده شد" : "امشب شب جمعه است";
     if (item.id === "bahjat-thursday") status = on ? "امروز خوانده شد" : "امروز پنجشنبه است";
-    if (item.id === "friday-between") status = on ? "امروز خوانده شد" : "امروز جمعه است";
+    if (item.id === "jafar-friday" || item.id === "friday-between") status = on ? "امروز خوانده شد" : "امروز جمعه است";
     return el("article", { class: "card " + accentClass(item) }, [
       el("div", { class: "card-head" }, [
         el("h2", { class: "card-title", text: itemTitle(item, today) }),
@@ -824,8 +902,7 @@
 
   function viewAdhkar(id) {
     var today = isoLocal();
-    var pack = monthAdhkar(today);
-    var raw = pack && pack.items.filter(function (item) { return item.id === id; })[0];
+    var raw = findDhikr(id, today);
     var dhikr = resolveDhikr(raw);
     if (!dhikr) {
       return el("section", {}, [
@@ -838,6 +915,8 @@
     var done = count >= target;
     var suggest = todaySuggest(dhikr, today);
     var steps = [1, 10, 35, 100].filter(function (n) { return n === 1 || target >= n * 2; });
+    var fridayItem = !!(fridayPack() && fridayPack().items.some(function (item) { return item.id === id; }));
+    var canTrack = !fridayItem || parseISO(today).getDay() === 5;
     return el("section", {}, [
       el("div", { class: "toolbar" }, [
         el("button", { type: "button", class: "ghost", text: "برگشت", onclick: function () { go("#/"); } }),
@@ -846,6 +925,7 @@
       ]),
       el("h1", { class: "page-title", text: dhikr.title }),
       el("p", { class: "muted", text: dhikr.hint }),
+      fridayItem && !canTrack ? el("p", { class: "muted", text: "تیک و شمارندهٔ این عمل مال روز جمعه است. امروز می‌توانید متن را بخوانید." }) : null,
       suggest != null ? el("p", { class: "ok-line", text: "پیشنهاد امروز: " + faNum(suggest) + " مرتبه" }) : null,
       dhikr.variants ? el("div", { class: "actions", style: "margin-bottom:12px" }, Object.keys(dhikr.variants).map(function (key) {
         var v = dhikr.variants[key];
@@ -856,16 +936,24 @@
           onclick: function () { setAdhkarVariant(dhikr.id, key); }
         });
       })) : null,
+      dhikr.steps ? el("div", { class: "block" }, [
+        el("h2", { text: "روش انجام" }),
+        el("ol", { class: "salat-steps" }, dhikr.steps.map(function (step) {
+          return el("li", { text: step });
+        }))
+      ]) : null,
+      dhikr.surah ? quranSurahBlock(dhikr.title, dhikr.surah) : null,
       dhikr.source === "tehlil" ? tehlilReader(dhikr) : (
-        dhikr.arabic ? el("div", { class: "card" }, [
+        dhikr.arabic && !dhikr.surah ? el("div", { class: "card" }, [
           el("p", { class: "script", text: dhikr.arabic }),
+          dhikr.fa ? el("p", { class: "small", text: dhikr.fa }) : null,
           dhikr.after ? el("div", { class: "short-phrase" }, [
             el("p", { class: "small", text: "بعد از تمام شدن، دست‌ها را بالا ببرید و بگویید:" }),
             el("p", { class: "script", text: dhikr.after })
           ]) : null
-        ]) : el("div", { class: "card" }, [
+        ]) : (dhikr.arabic || dhikr.surah ? null : el("div", { class: "card" }, [
           el("p", { class: "muted", text: "متن کامل یا صوت را از لینک زیر ببینید." })
-        ])
+        ]))
       ),
       dhikr.pdf ? el("button", {
         type: "button",
@@ -879,7 +967,7 @@
         text: dhikr.linkLabel || "باز کردن لینک",
         onclick: function () { openExternal(dhikr.link); }
       }) : null,
-      dhikr.mode === "check"
+      !canTrack || dhikr.mode === "link" ? null : dhikr.mode === "check"
         ? el("div", { class: "counter-card" + (done ? " full" : "") }, [
           el("p", { class: "center", text: done ? "امروز انجام شد" : "هنوز برای امروز تیک نخورده" }),
           el("button", {
@@ -1200,6 +1288,30 @@
         el("p", { class: "small", text: "دعای استخاره" }),
         el("p", { class: "script", text: pack.dua }),
         el("p", { class: "small", text: pack.duaFa })
+      ]));
+      return el("div", {}, kids);
+    }
+    if (item.id === "jafar-friday") {
+      kids.push(quranSurahBlock("رکعت اول · سورهٔ زلزال", 99));
+      kids.push(surahBlock("رکعت دوم · سورهٔ حمد", data.hamd));
+      kids.push(quranSurahBlock("رکعت دوم · سورهٔ عادیات", 100));
+      kids.push(surahBlock("رکعت سوم · سورهٔ حمد", data.hamd));
+      kids.push(quranSurahBlock("رکعت سوم · سورهٔ نصر", 110));
+      kids.push(surahBlock("رکعت چهارم · سورهٔ حمد", data.hamd));
+      kids.push(surahBlock("رکعت چهارم · سورهٔ توحید", data.tawhid));
+      kids.push(el("div", { class: "card" }, [
+        el("p", { class: "small", text: "تسبیحات نماز جعفر" }),
+        el("p", { class: "script", text: pack.tasbih }),
+        el("p", { class: "small", text: pack.tasbihFa })
+      ]));
+      (pack.counters || []).forEach(function (counter) {
+        kids.push(salatCounter(counter.id, counter.title, counter.target));
+      });
+      kids.push(el("div", { class: "card" }, [
+        el("p", { class: "small", text: "سجدهٔ آخر رکعت چهارم" }),
+        el("p", { class: "script", text: pack.dua }),
+        el("p", { class: "small", text: pack.duaFa }),
+        el("p", { class: "small", text: pack.duaNote })
       ]));
       return el("div", {}, kids);
     }
